@@ -422,3 +422,81 @@ async def test_update_research_unit_keeps_hal_collection_when_missing(
 
     retrieved = await dao.get(updated.uid)
     assert retrieved.hal_collection == "https://hal.science/A"
+
+
+async def _node_website_address(uid: str):
+    """Return the raw website_address property of the node (None when absent)."""
+    async with Neo4jConnexion().get_driver() as driver:
+        async with driver.session() as session:
+            async with await session.begin_transaction() as tx:
+                result = await tx.run(
+                    "MATCH (o:OrganizationUnit {uid: $uid}) RETURN o.website_address AS value",
+                    uid=uid,
+                )
+                record = await result.single()
+                return record["value"]
+
+
+def _with_website_addresses(json_data: dict, uris: list) -> OrganizationBase:
+    """Replace the website_address contacts of json_data with the given uris."""
+    contacts = [c for c in json_data.get("contacts", []) if c.get("format") != "website_address"]
+    contacts += [
+        {"type": "electronical_address", "format": "website_address", "value": {"uri": uri}}
+        for uri in uris
+    ]
+    return unitAdapter.validate_python({**json_data, "contacts": contacts})
+
+
+async def test_create_research_unit_with_website_address(
+        test_app,
+        research_unit_center_json_data: dict,
+):
+    dao = _get_dao()
+    org = _with_website_addresses(research_unit_center_json_data, ["https://www.ihmc.ens.fr"])
+    await dao.create(org)
+
+    assert await _node_website_address(org.uid) == ["https://www.ihmc.ens.fr"]
+    retrieved = await dao.get(org.uid)
+    assert [ea.uri for ea in retrieved.electronical_addresses] == ["https://www.ihmc.ens.fr"]
+
+
+async def test_create_research_unit_without_website_address(
+        test_app,
+        research_unit_a_json_data: dict,
+):
+    dao = _get_dao()
+    org = _with_website_addresses(research_unit_a_json_data, [])
+    await dao.create(org)
+
+    assert await _node_website_address(org.uid) is None
+    retrieved = await dao.get(org.uid)
+    assert retrieved.electronical_addresses == []
+
+
+async def test_update_research_unit_overwrites_website_address(
+        test_app,
+        research_unit_center_json_data: dict,
+):
+    dao = _get_dao()
+    await dao.create(_with_website_addresses(research_unit_center_json_data, ["https://a.org"]))
+    updated = _with_website_addresses(research_unit_center_json_data, ["https://b.org"])
+    await dao.update(updated)
+
+    assert await _node_website_address(updated.uid) == ["https://b.org"]
+    retrieved = await dao.get(updated.uid)
+    assert [ea.uri for ea in retrieved.electronical_addresses] == ["https://b.org"]
+
+
+@pytest.mark.parametrize("new_uris", [[], [""], ["   "]])
+async def test_update_research_unit_keeps_website_address_when_missing(
+        test_app,
+        research_unit_center_json_data: dict,
+        new_uris,
+):
+    dao = _get_dao()
+    await dao.create(_with_website_addresses(research_unit_center_json_data, ["https://a.org"]))
+    updated = _with_website_addresses(research_unit_center_json_data, new_uris)
+    await dao.update(updated)
+
+    retrieved = await dao.get(updated.uid)
+    assert [ea.uri for ea in retrieved.electronical_addresses] == ["https://a.org"]

@@ -123,6 +123,7 @@ async def test_publish_structure_event_research_unit(
     assert fields['memberships'] == []
     assert fields['parents'] == []
     assert 'hal_collection' not in fields
+    assert fields['electronical_addresses'] == []
     expected_identifiers = [
         {'type': 'ror', 'value': '123456'},
         {'type': 'local', 'value': 'U123'},
@@ -264,3 +265,25 @@ async def test_publish_structure_event_with_hal_collection(
     message = mocked_exchange.publish.call_args[1]["message"]
     fields = json.loads(message.body)['fields']
     assert fields['hal_collection'] == "https://hal.science/FL"
+
+
+async def test_publish_structure_event_with_website_address(
+        mocked_exchange: Exchange,
+        research_unit_a_json_data: dict,
+):
+    """Test that a structure event carries the stored website address."""
+    org = unitAdapter.validate_python({
+        **research_unit_a_json_data,
+        "contacts": [{"type": "electronical_address", "format": "website_address",
+                      "value": {"uri": "https://www.ihmc.ens.fr"}}],
+    })
+    dao = AbstractDAOFactory().get_dao_factory("neo4j").get_dao(OrganizationBase)
+    await dao.create(org)
+    publisher = AMQPMessagePublisher(mocked_exchange)
+    await publisher.publish(
+        AMQPMessagePublisher.MessageType.EVENT,
+        AMQPMessagePublisher.EventMessageSubtype.STRUCTURE_CREATED,
+        {"structure_uid": org.uid})
+    message = mocked_exchange.publish.call_args[1]["message"]
+    fields = json.loads(message.body)['fields']
+    assert fields['electronical_addresses'] == [{"uri": "https://www.ihmc.ens.fr"}]
