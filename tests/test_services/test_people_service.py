@@ -9,6 +9,7 @@ from app.models.organization_unit import OrganizationBase
 from app.models.people import Person
 from app.services.organizations.institution_service import InstitutionService
 from app.services.people.people_service import PeopleService
+from app.signals import publications_to_be_updated
 
 
 async def test_create_person(
@@ -36,10 +37,12 @@ async def test_create_person(
     assert len(fetched_person.names) == len(person_a_pydantic_model.names)
     assert len(person_a_pydantic_model.memberships) == 1
     assert len(fetched_person.memberships) == len(person_a_pydantic_model.memberships)
-    assert fetched_person.memberships[0].entity_uid == person_a_pydantic_model.memberships[0].entity_uid
+    assert (fetched_person.memberships[0].entity_uid ==
+            person_a_pydantic_model.memberships[0].entity_uid)
     assert len(person_a_pydantic_model.employments) == 1
     assert len(fetched_person.employments) == len(person_a_pydantic_model.employments)
-    assert fetched_person.employments[0].entity_uid == person_a_pydantic_model.employments[0].entity_uid
+    assert (fetched_person.employments[0].entity_uid ==
+            person_a_pydantic_model.employments[0].entity_uid)
 
 
 async def test_create_person_a_without_name(
@@ -697,3 +700,65 @@ async def test_create_person_employment_resolved_by_identifier(
     assert (fetched_person.employments[0].entity_uid
             == persisted_institution_a_pydantic_model.uid)
     assert await InstitutionService().institution_uid("uai-UAI001") is None
+
+
+def _publications_to_be_updated_recorder():
+    """Build an async receiver collecting the payloads of publications_to_be_updated."""
+    payloads = []
+
+    async def receiver(_, **kwargs):
+        payloads.append(kwargs["payload"])
+
+    return receiver, payloads
+
+
+async def test_signal_publications_to_be_updated_defaults_to_no_force_recompute() -> None:
+    """
+    Given the people service
+    When publications_to_be_updated is signaled without force_recompute (CLI, FETCH)
+    Then the payload carries force_recompute=False
+    """
+    recorder, payloads = _publications_to_be_updated_recorder()
+    with publications_to_be_updated.connected_to(recorder):
+        await PeopleService().signal_publications_to_be_updated("local-jdoe@univ-domain.edu")
+    assert payloads == [{"person_uid": "local-jdoe@univ-domain.edu",
+                                  "harvesters": None,
+                                  "force_recompute": False}]
+
+
+async def test_add_identifier_signals_forced_publications_update(
+        persisted_person_a_no_orcid_no_hal_pydantic_model: Person  # pylint: disable=unused-argument
+) -> None:
+    """
+    Given an existing person with no orcid identifier
+    When an orcid is added with force_recompute=True
+    Then publications_to_be_updated is signaled with force_recompute=True
+    """
+    person_uid = "local-jdoe_no_orcid@univ-domain.edu"
+    recorder, payloads = _publications_to_be_updated_recorder()
+    with publications_to_be_updated.connected_to(recorder):
+        await PeopleService().add_identifier(person_uid, PersonIdentifierType.ORCID.value,
+                                             "0000-0001-2345-6789", True,
+                                             "2025-08-26T06:17:28.243Z",
+                                             force_recompute=True)
+    assert len(payloads) == 1
+    assert payloads[0]["person_uid"] == person_uid
+    assert payloads[0]["force_recompute"] is True
+
+
+async def test_update_person_identifiers_does_not_force_publications_update(
+        persisted_person_a_pydantic_model: Person,
+        person_a_with_hal_pydantic_model: Person
+) -> None:
+    """
+    Given an existing person
+    When the person identifiers are updated from the directory
+    Then publications_to_be_updated is signaled with force_recompute=False
+    """
+    new_person = person_a_with_hal_pydantic_model.model_copy()
+    new_person.uid = persisted_person_a_pydantic_model.uid
+    recorder, payloads = _publications_to_be_updated_recorder()
+    with publications_to_be_updated.connected_to(recorder):
+        await PeopleService().update_person(new_person)
+    assert len(payloads) == 1
+    assert payloads[0]["force_recompute"] is False

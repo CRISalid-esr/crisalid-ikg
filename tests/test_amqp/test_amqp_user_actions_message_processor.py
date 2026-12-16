@@ -117,6 +117,7 @@ async def test_amqp_user_actions_processor_fetch_triggers_signal(
     assert "payload" in kwargs
     assert kwargs["payload"]["person_uid"] == "person:test"
     assert kwargs["payload"]["harvesters"] == ["hal", "scanr", "idref"]
+    assert kwargs["payload"]["force_recompute"] is False
 
 
 @pytest.fixture(name="mocked_add_identifier")
@@ -187,9 +188,10 @@ async def test_amqp_user_actions_processor_add_identifier_authenticated(
     await processor._process_message("task.people.person.*", payload_bytes)
 
     mocked_add_identifier.assert_awaited_once()
-    args, _ = mocked_add_identifier.call_args
+    args, kwargs = mocked_add_identifier.call_args
     assert args == ('local-jdoe@univ-domain.edu', 'orcid',
                     '0000-0001-2345-6789', True, '2025-08-26T06:17:28.243Z')
+    assert kwargs == {"force_recompute": True}
 
 
 @pytest.mark.asyncio
@@ -215,9 +217,10 @@ async def test_amqp_user_actions_processor_add_identifier_manual(
     await processor._process_message("task.people.person.*", payload_bytes)
 
     mocked_add_identifier.assert_awaited_once()
-    args, _ = mocked_add_identifier.call_args
+    args, kwargs = mocked_add_identifier.call_args
     assert args == ('local-jdoe@univ-domain.edu', 'idref',
                     '12345678X', False, '2025-08-26T06:17:28.243Z')
+    assert kwargs == {"force_recompute": True}
 
 
 @pytest.mark.asyncio
@@ -311,3 +314,65 @@ async def test_amqp_user_actions_processor_merges_document_triggers_registered_c
         mocked_apply.assert_awaited_once()
         (change_arg,), _ = mocked_apply.await_args
         assert isinstance(change_arg, Change)
+
+
+@pytest.mark.asyncio
+async def test_amqp_user_actions_processor_add_identifier_requests_forced_retrieval(
+        mocked_fetch_publications,
+        test_app,  # pylint: disable=unused-argument
+        persisted_person_a_no_orcid_no_hal_pydantic_model,  # pylint: disable=unused-argument
+):
+    """
+    Given an existing person without orcid
+    When an ADD identifier user action is received
+    Then a publication retrieval is requested with force_recompute=True
+    """
+    payload = json.loads(_identifier_action_payload("ADD", {
+        "identifier": {
+            "type": PersonIdentifierType.ORCID.value,
+            "value": "0000-0001-2345-6789",
+            "authenticated": True
+        }
+    }))
+    payload["targetUid"] = "local-jdoe_no_orcid@univ-domain.edu"
+    payload["personUid"] = "local-jdoe_no_orcid@univ-domain.edu"
+
+    processor = AMQPUserActionsMessageProcessor(asyncio.Queue(), get_app_settings())
+    # pylint: disable=protected-access
+    await processor._process_message("task.people.person.*",
+                                     json.dumps(payload).encode("utf-8"))
+
+    # the persisted person fixture may already have triggered a (non forced) retrieval
+    forced_calls = [call for call in mocked_fetch_publications.call_args_list
+                    if call.kwargs["payload"]["force_recompute"]]
+    assert len(forced_calls) == 1
+    assert forced_calls[0].kwargs["payload"]["person_uid"] == \
+           "local-jdoe_no_orcid@univ-domain.edu"
+
+
+@pytest.mark.asyncio
+async def test_amqp_user_actions_processor_update_identifier_does_not_force_retrieval(
+        mocked_fetch_publications,
+        test_app,  # pylint: disable=unused-argument
+        persisted_person_a_pydantic_model,  # pylint: disable=unused-argument
+):
+    """
+    Given an existing person with an orcid
+    When an UPDATE (confirmation) identifier user action is received
+    Then any publication retrieval requested carries force_recompute=False
+    """
+    payload_bytes = _identifier_action_payload("UPDATE", {
+        "identifier": {
+            "type": PersonIdentifierType.ORCID.value,
+            "value": "0000-0001-2345-6789",
+            "authenticated": True
+        }
+    })
+
+    processor = AMQPUserActionsMessageProcessor(asyncio.Queue(), get_app_settings())
+    mocked_fetch_publications.reset_mock()
+    # pylint: disable=protected-access
+    await processor._process_message("task.people.person.*", payload_bytes)
+
+    for call in mocked_fetch_publications.call_args_list:
+        assert call.kwargs["payload"]["force_recompute"] is False
