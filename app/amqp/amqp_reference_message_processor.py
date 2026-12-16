@@ -32,9 +32,12 @@ class AMQReferenceMessageProcessor(AMQPMessageProcessor):
         })
         event_data = json_payload["reference_event"]
         person_data = json_payload["entity"]
+        # force_recompute is set by the harvester on retrievals triggered by an identifier
+        # addition: unchanged references must then be reprocessed like enhanced ones
+        force_recompute = bool(json_payload["harvesting"].get("force_recompute", False))
         effective_event_type = (
             "updated"
-            if event_data["type"] == "unchanged" and event_data["enhanced"]
+            if event_data["type"] == "unchanged" and (event_data["enhanced"] or force_recompute)
             else event_data["type"]
         )
         # If the event type is not in settings.event_types_to_process, we skip processing
@@ -61,9 +64,8 @@ class AMQReferenceMessageProcessor(AMQPMessageProcessor):
         elif effective_event_type in ["updated"]:
             await self._update_source_record(source_record, person, identifier_used, mode=mode)
         elif effective_event_type in ["unchanged"]:
-            logger.debug(f"Source record {source_record.uid} is unchanged (not enhanced), "
-                         f"no action "
-                        f"taken")
+            logger.debug(f"Source record {source_record.uid} is unchanged (not enhanced, "
+                         f"no forced recompute), no action taken")
 
     @staticmethod
     def _parse_identifier_used(harvesting_data: dict) -> PersonIdentifier | None:

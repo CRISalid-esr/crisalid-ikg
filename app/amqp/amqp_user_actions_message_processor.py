@@ -149,7 +149,8 @@ class AMQPUserActionsMessageProcessor(AMQPMessageProcessor):
         if action_type == "ADD":
             await service.add_identifier(target_uid, identifier_type,
                                          identifier_value, authenticated,
-                                         json_payload["timestamp"])
+                                         json_payload["timestamp"],
+                                         force_recompute=True)
         elif action_type == "UPDATE":
             await service.confirm_identifier(target_uid, identifier_type,
                                              identifier_value, authenticated,

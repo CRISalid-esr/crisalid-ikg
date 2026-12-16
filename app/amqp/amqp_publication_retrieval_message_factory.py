@@ -52,6 +52,7 @@ class AMQPPublicationRetrievalMessageFactory(AbstractAMQPMessageFactory):
             "identifiers_safe_mode": False,
             "events": ["created", "updated", "deleted", "unchanged"],
             "harvesters": harvesters,
+            "force_recompute": bool(self.content.get("force_recompute", False)),
             "fields": {
                 "name": person.display_name if person.display_name else "n/c",
                 "identifiers": identifiers,

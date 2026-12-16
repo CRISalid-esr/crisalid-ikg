@@ -51,17 +51,21 @@ class PeopleService:
 
     async def signal_publications_to_be_updated(self, person_uid: str,
                                                 harvesters: list[str] | None = None,
-                                                mode: MessageMode = MessageMode.BATCH):
+                                                mode: MessageMode = MessageMode.BATCH,
+                                                force_recompute: bool = False):
         """
         Dispatch the 'publications_to_be_updated' signal for a person.
         :param person_uid:
         :param harvesters:
         :param mode: message mode for the outbound retrieval task
+        :param force_recompute: ask the harvester to flag every reference event of the
+            retrieval so that IKG reprocesses unchanged references too
         :return:
         """
         await publications_to_be_updated.send_async(self, payload={
             "person_uid": person_uid,
-            "harvesters": harvesters
+            "harvesters": harvesters,
+            "force_recompute": force_recompute,
         }, mode=mode)
 
     async def create_person(self, person: Person) -> Person:
@@ -79,10 +83,12 @@ class PeopleService:
             await self.signal_person_created(person_uid)
         return person
 
-    async def update_person(self, person: Person) -> Person:
+    async def update_person(self, person: Person, force_recompute: bool = False) -> Person:
         """
         Update a person in the graph database from a Pydantic Person object
         :param person: Pydantic Person object
+        :param force_recompute: if identifiers changed, request a retrieval whose
+            reference events must all be reprocessed (including unchanged ones)
         :return:
         """
         person.employments = await self._update_employers_institutions(person.employments)
@@ -90,7 +96,8 @@ class PeopleService:
         dao: PersonDAO = cast(PersonDAO, factory.get_dao(Person))
         person_uid, status, update_status = await dao.update(person)
         if status is PersonDAO.Status.UPDATED and update_status.identifiers_changed:
-            await self.signal_publications_to_be_updated(person_uid)
+            await self.signal_publications_to_be_updated(person_uid,
+                                                         force_recompute=force_recompute)
             await self.signal_person_updated(person_uid)
         else:
             await self.signal_person_unchanged(person_uid)
@@ -185,7 +192,8 @@ class PeopleService:
 
     # pylint: disable-next=too-many-arguments, too-many-positional-arguments
     async def add_identifier(self, person_uid: str, identifier_type: str,
-                             value: str, authenticated: bool, timestamp: str):
+                             value: str, authenticated: bool, timestamp: str,
+                             force_recompute: bool = False):
         """
         Add an identifier to a person (add-only: an existing identifier of the same type
         must be removed first — value changes are always remove + add).
@@ -199,6 +207,8 @@ class PeopleService:
         :param value: identifier value
         :param authenticated: whether the identifier was obtained through authentication
         :param timestamp: authentication date carried by the message
+        :param force_recompute: ask for every harvested reference of the triggered
+            retrieval to be reprocessed, including unchanged ones
         """
         id_type = self._parse_identifier_type(identifier_type)
         person = await self.get_person(person_uid)
@@ -211,7 +221,7 @@ class PeopleService:
         new_identifier = PersonIdentifier(type=id_type, value=value)
         self._stamp_identifier_flags(new_identifier, authenticated, timestamp)
         person.identifiers.append(new_identifier)
-        await self.update_person(person)
+        await self.update_person(person, force_recompute=force_recompute)
         detached = await self._get_person_dao().detach_external_identifier_owner(
             id_type.value, value)
         if detached:

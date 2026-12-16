@@ -34,6 +34,7 @@ async def test_publish_fetch_publications_taks(
         "identifiers_safe_mode": False,
         "events": ["created", "updated", "deleted", "unchanged"],
         "harvesters": ["idref", "scanr", "hal", "openalex", "scopus"],
+        "force_recompute": False,
         "fields": {
             "name": "John Doe",
             "identifiers": [
@@ -56,6 +57,28 @@ async def test_publish_fetch_publications_taks(
     force_dict_inner_list_ordering(expected_payload, 'fields', 'identifiers')
 
     assert actual_payload == expected_payload
+
+
+async def test_publish_fetch_publications_task_with_force_recompute(
+        mocked_exchange: Exchange,
+        persisted_person_a_pydantic_model: Person,
+):
+    """
+    Test that the force_recompute flag of the content is sent in the retrieval task.
+    :param mocked_exchange:
+    :param persisted_person_a_pydantic_model:
+    :return:
+    """
+    publisher = AMQPMessagePublisher(mocked_exchange)
+    await publisher.publish(AMQPMessagePublisher.MessageType.TASK,
+                            AMQPMessagePublisher.TaskMessageSubtype.PUBLICATION_RETRIEVAL,
+                            {"person_uid": persisted_person_a_pydantic_model.uid,
+                             "harvesters": None,
+                             "force_recompute": True})
+    mocked_exchange.publish.assert_called_once()
+    message = mocked_exchange.publish.call_args[1]["message"]
+    actual_payload = json.loads(message.body)
+    assert actual_payload["force_recompute"] is True
 
 
 async def test_publish_person_event(
