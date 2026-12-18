@@ -195,8 +195,14 @@ class PeopleService:
                              value: str, authenticated: bool, timestamp: str,
                              force_recompute: bool = False):
         """
-        Add an identifier to a person (add-only: an existing identifier of the same type
-        must be removed first — value changes are always remove + add).
+        Add an identifier to a person from SoVisu+, applying the user rules:
+        - a canceled relationship of the same type is re-used (re-pointed to the new value
+          if it differs) and re-activated;
+        - an unconfirmed or validated-only identifier of the same type is overridden;
+        - an authenticated identifier of the same type is never modified (refused);
+        - a value active on another internal person is refused, a value active on an
+          external person is taken over;
+        - the same value as the active identifier confirms it.
 
         Any manual add is performed by a privileged user, so the identifier is at least
         validated; it is authenticated only when the message asserts it (never for idref,
@@ -211,25 +217,18 @@ class PeopleService:
             retrieval to be reprocessed, including unchanged ones
         """
         id_type = self._parse_identifier_type(identifier_type)
-        person = await self.get_person(person_uid)
-        existing_identifier = person.get_identifier(id_type)
-        if existing_identifier is not None:
-            raise ValueError(
-                f"Person {person_uid} already has a {identifier_type} identifier "
-                f"({existing_identifier.value}): remove it before adding a new one."
-            )
         new_identifier = PersonIdentifier(type=id_type, value=value)
         self._stamp_identifier_flags(new_identifier, authenticated, timestamp)
-        person.identifiers.append(new_identifier)
-        await self.update_person(person, force_recompute=force_recompute)
-        detached = await self._get_person_dao().detach_external_identifier_owner(
-            id_type.value, value)
-        if detached:
-            logger.info(
-                "Detached {} external HAS_IDENTIFIER edge(s) for identifier {}={} "
-                "now owned by person {}",
-                detached, id_type.value, value, person_uid)
-        logger.debug("{} identifier added for person {}.", identifier_type, person_uid)
+        update = await self._get_person_dao().add_person_identifier_from_user(
+            person_uid, new_identifier)
+        if update.changed:
+            await self.signal_publications_to_be_updated(person_uid,
+                                                         force_recompute=force_recompute)
+            await self.signal_person_updated(person_uid)
+        else:
+            await self.signal_person_unchanged(person_uid)
+        logger.debug("{} identifier {} for person {}.", identifier_type,
+                     update.action.kind.value, person_uid)
 
     # pylint: disable-next=too-many-arguments, too-many-positional-arguments
     async def confirm_identifier(self, person_uid: str, identifier_type: str,
@@ -246,46 +245,29 @@ class PeopleService:
         :param timestamp: authentication date carried by the message
         """
         id_type = self._parse_identifier_type(identifier_type)
-        person = await self.get_person(person_uid)
-        identifier = person.get_identifier(id_type)
-        if identifier is None:
-            raise ValueError(
-                f"Person {person_uid} has no {identifier_type} identifier to confirm."
-            )
-        if identifier.value != value:
-            raise ValueError(
-                f"Existing {identifier_type} ({identifier.value}) and received ({value}) "
-                f"do not match for person {person_uid}: "
-                f"value changes require remove + add."
-            )
+        identifier = PersonIdentifier(type=id_type, value=value)
         self._stamp_identifier_flags(identifier, authenticated, timestamp)
-        await self.update_person(person)
+        changed = await self._get_person_dao().confirm_person_identifier(person_uid, identifier)
+        if changed:
+            await self.signal_publications_to_be_updated(person_uid)
+            await self.signal_person_updated(person_uid)
+        else:
+            await self.signal_person_unchanged(person_uid)
         logger.debug("{} identifier confirmed for person {}.", identifier_type, person_uid)
 
     async def remove_identifier(self, person_uid: str, identifier_type: str, value: str):
         """
         Remove a specific (type, value) identifier from a person and emit the dedicated
         removal signal so harvested data keyed on that identifier gets cleaned up.
+        The relationship is canceled rather than deleted, so that the directory does not
+        link the identifier back. Authenticated identifiers cannot be removed.
 
         :param person_uid: UID of the person
         :param identifier_type: identifier type (enum string value)
         :param value: identifier value carried by the message
         """
         id_type = self._parse_identifier_type(identifier_type)
-        person = await self.get_person(person_uid)
-        identifier = person.get_identifier(id_type)
-        if identifier is None or identifier.value != value:
-            raise ValueError(
-                f"Person {person_uid} has no {identifier_type} identifier "
-                f"with value {value}: nothing to remove."
-            )
-        removed = await self._get_person_dao().remove_person_identifier(
-            person_uid, id_type.value, value)
-        if not removed:
-            raise ValueError(
-                f"Identifier {identifier_type}={value} could not be removed "
-                f"for person {person_uid}."
-            )
+        await self._get_person_dao().cancel_person_identifier(person_uid, id_type.value, value)
         await person_identifier_removed.send_async(
             self,
             person_uid=person_uid,

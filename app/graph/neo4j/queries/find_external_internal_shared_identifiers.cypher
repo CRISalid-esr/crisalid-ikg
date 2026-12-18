@@ -1,5 +1,7 @@
-MATCH (ext:Person {external: true})-[:HAS_IDENTIFIER]->(ai:AgentIdentifier)
-      <-[:HAS_IDENTIFIER]-(int:Person {external: false})
+MATCH (ext:Person {external: true})-[re:HAS_IDENTIFIER]->(ai:AgentIdentifier)
+      <-[ri:HAS_IDENTIFIER]-(int:Person {external: false})
+WHERE coalesce(re.canceled, false) = false
+  AND coalesce(ri.canceled, false) = false
 RETURN ext.uid AS external_uid,
        ext.display_name AS external_display_name,
        ai.type AS id_type,

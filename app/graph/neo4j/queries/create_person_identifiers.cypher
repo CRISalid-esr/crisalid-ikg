@@ -1,39 +1,15 @@
+// Contributions path (external persons): link identifiers to a person. The caller has already
+// discarded identifiers active on another person. A newly created relationship resets the node
+// flags from the incoming identifier.
 MATCH (p:Person {uid: $person_uid})
 UNWIND $identifiers AS identifier
 MERGE (i:AgentIdentifier {type: identifier.type, value: identifier.value})
+MERGE (p)-[r:HAS_IDENTIFIER]->(i)
   ON CREATE SET
-    i.type = identifier.type,
-    i.value = identifier.value,
-    i.validated = CASE
-      WHEN identifier.validated = true OR identifier.authenticated = true THEN true
-      ELSE false
-    END,
-    i.authenticated = CASE
-      WHEN identifier.authenticated = true THEN true
-      ELSE false
-    END,
+    r.canceled = false,
+    i.validated = coalesce(identifier.validated, false) OR coalesce(identifier.authenticated, false),
+    i.authenticated = coalesce(identifier.authenticated, false),
     i.authentication_date = CASE
-      WHEN identifier.authenticated = true
-        AND identifier.authentication_date IS NOT NULL
-      THEN identifier.authentication_date
+      WHEN coalesce(identifier.authenticated, false) THEN identifier.authentication_date
       ELSE NULL
     END
-  ON MATCH SET
-    i.type = identifier.type,
-    i.value = identifier.value,
-    i.validated = CASE
-      WHEN identifier.validated = true OR identifier.authenticated = true THEN true
-      ELSE coalesce(i.validated, false)
-    END,
-    i.authenticated = CASE
-      WHEN identifier.authenticated = true THEN true
-      ELSE coalesce(i.authenticated, false)
-    END,
-    i.authentication_date = CASE
-      WHEN identifier.authenticated = true
-        AND identifier.authentication_date IS NOT NULL
-      THEN identifier.authentication_date
-      ELSE i.authentication_date
-    END
-
-MERGE (p)-[:HAS_IDENTIFIER]->(i)
