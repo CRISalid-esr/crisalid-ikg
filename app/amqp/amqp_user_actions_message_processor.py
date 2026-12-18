@@ -112,9 +112,9 @@ class AMQPUserActionsMessageProcessor(AMQPMessageProcessor):
 
     async def _process_identifier_action(self, json_payload: dict):
         """
-        Handle a person-identifier user action: ADD (add-only), UPDATE
-        (confirm existing, value unchanged) or REMOVE (triggers harvested-data cleanup).
-        Value changes are always REMOVE + ADD — never an in-place replacement.
+        Handle a person-identifier user action: ADD (re-uses a canceled relationship,
+        overrides a non authenticated identifier), UPDATE (confirm existing, value unchanged)
+        or REMOVE (cancels the identifier and triggers harvested-data cleanup).
         """
         action_type = json_payload["actionType"]
         if json_payload["targetType"] != "PERSON":
