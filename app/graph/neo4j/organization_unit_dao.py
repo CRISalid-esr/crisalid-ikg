@@ -196,6 +196,13 @@ class OrganizationUnitDAO(Neo4jDAO):
                 uid=org_unit.uid,
                 hal_collection=org_unit.hal_collection,
             )
+        # Only overwrite website_address when values are provided (never cleared on update)
+        if org_unit.electronical_addresses:
+            await tx.run(
+                load_query("update_organization_unit_website_address"),
+                uid=org_unit.uid,
+                website_address=[ea.uri for ea in org_unit.electronical_addresses],
+            )
 
         await cls._create_org_relationships(tx, org_unit)
         return org_unit
@@ -289,6 +296,8 @@ class OrganizationUnitDAO(Neo4jDAO):
             props["main_mission"] = org_unit.main_mission.value
         if org_unit.hal_collection:
             props["hal_collection"] = org_unit.hal_collection
+        if org_unit.electronical_addresses:
+            props["website_address"] = [ea.uri for ea in org_unit.electronical_addresses]
         return props
 
     # ── Hydration ─────────────────────────────────────────────────────────────
@@ -355,6 +364,9 @@ class OrganizationUnitDAO(Neo4jDAO):
             "memberships": memberships,
             "parents": parents,
             "hal_collection": org_data.get("hal_collection"),
+            "electronical_addresses": [
+                {"uri": uri} for uri in org_data.get("website_address") or []
+            ],
         }
 
         if generic_type == "unit":

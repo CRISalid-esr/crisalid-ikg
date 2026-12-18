@@ -373,3 +373,48 @@ def test_hal_collection_blank_becomes_none(research_unit_a_json_data, value):
 def test_hal_collection_missing_is_none(research_unit_a_json_data):
     org = unitAdapter.validate_python(research_unit_a_json_data)
     assert org.hal_collection is None
+
+
+def _website_contact(uri):
+    return {"type": "electronical_address", "format": "website_address", "value": {"uri": uri}}
+
+
+def test_website_address_contact_is_parsed(research_unit_a_json_data):
+    org = unitAdapter.validate_python({
+        **research_unit_a_json_data,
+        "contacts": [_website_contact("  https://www.ihmc.ens.fr  ")],
+    })
+    assert [ea.uri for ea in org.electronical_addresses] == ["https://www.ihmc.ens.fr"]
+
+
+@pytest.mark.parametrize("uri", ["", "   ", None])
+def test_blank_website_address_is_ignored(research_unit_a_json_data, uri):
+    org = unitAdapter.validate_python({
+        **research_unit_a_json_data,
+        "contacts": [_website_contact(uri)],
+    })
+    assert org.electronical_addresses == []
+
+
+def test_duplicate_website_addresses_are_removed(research_unit_a_json_data):
+    org = unitAdapter.validate_python({
+        **research_unit_a_json_data,
+        "contacts": [
+            _website_contact("https://www.ihmc.ens.fr"),
+            _website_contact(" https://www.ihmc.ens.fr "),
+        ],
+    })
+    assert [ea.uri for ea in org.electronical_addresses] == ["https://www.ihmc.ens.fr"]
+
+
+def test_other_contact_formats_are_not_electronical_addresses(research_unit_a_json_data):
+    org = unitAdapter.validate_python({
+        **research_unit_a_json_data,
+        "contacts": [
+            *research_unit_a_json_data["contacts"],
+            {"type": "electronical_address", "format": "email_address",
+             "value": {"uri": "mailto:contact@example.org"}},
+        ],
+    })
+    assert org.electronical_addresses == []
+    assert len(org.addresses) == 1

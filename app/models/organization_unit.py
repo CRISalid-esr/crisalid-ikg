@@ -112,9 +112,22 @@ class OrganizationBase(Agent[OrganizationIdentifierType]):
                 if addr:
                     addresses.append(addr)
             elif fmt == 'website_address':
-                uri = value.get('uri')
-                if uri:
-                    electronical_addresses.append({'uri': uri})
+                cls._add_website_address(value.get('uri'), electronical_addresses)
+
+    @staticmethod
+    def _add_website_address(uri, electronical_addresses: list):
+        """Append a stripped, non-blank uri unless it is already present."""
+        if not isinstance(uri, str):
+            return
+        uri = uri.strip()
+        if not uri:
+            return
+        known = {
+            ea.get('uri') if isinstance(ea, dict) else getattr(ea, 'uri', None)
+            for ea in electronical_addresses
+        }
+        if uri not in known:
+            electronical_addresses.append({'uri': uri})
 
     @classmethod
     def _parse_relationships(cls, relationships: list, memberships: list, parents: list):

@@ -288,6 +288,7 @@ class AMQPInterface:
         person_uid = payload["person_uid"]
         assert "harvesters" in payload, "Payload must contain 'harvesters' key"
         harvesters = payload["harvesters"]
+        force_recompute = bool(payload.get("force_recompute", False))
         exchange = self.pika_exchanges.get(self.settings.amqp_publications_exchange_name, None)
         if not exchange:
             logger.error(f"Cannot fetch publications for person {person_uid}"
@@ -297,7 +298,8 @@ class AMQPInterface:
         publisher = AMQPMessagePublisher(exchange)
         await publisher.publish(AMQPMessagePublisher.MessageType.TASK,
                                 AMQPMessagePublisher.TaskMessageSubtype.PUBLICATION_RETRIEVAL,
-                                {"person_uid": person_uid, "harvesters": harvesters},
+                                {"person_uid": person_uid, "harvesters": harvesters,
+                                 "force_recompute": force_recompute},
                                 mode=mode)
 
     async def dispatch_person_created(self, _, **extra) -> None:
