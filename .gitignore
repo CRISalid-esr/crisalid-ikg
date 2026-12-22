@@ -168,3 +168,5 @@ etc
 rabbitmq-data
 /neo4j*
 /data/openalex
+
+AGENTS.local.md
