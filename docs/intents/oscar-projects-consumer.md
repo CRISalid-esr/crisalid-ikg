@@ -49,7 +49,10 @@ graph.
 - Message catalog: `map/message_catalog.qmd` of crisalid-deployment, section
   "Project events (`directory` exchange)".
 - IKG graph model for projects (Confluence):
-  https://www.esup-portail.org/wiki/spaces/ESUPCRISalid/pages/1676804099/Mod%C3%A9lisation+des+projets
+  https://www.esup-portail.org/wiki/spaces/ESUPCRISalid/pages/1676804099/Mod%C3%A9lisation+des+projets,
+  with local copies of its two diagrams:
+  - [UML class diagram of projects and fundings](projets_financements_uml_v2.png);
+  - [graph model of Oscar projects (arrows.app)](modelisation_projets_OSCAR_v2.png).
 - Existing IKG patterns to follow: `AMQPStructureMessageProcessor`,
   `OrganizationUnitService`, the structures and people DAOs and queries.
 
