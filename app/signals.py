@@ -38,3 +38,8 @@ source_journal_deleted = signal('source-journal-deleted')
 authority_organisation_state_updated = signal('authority-organization-state-updated')
 
 literal_updated = signal('literal-updated')
+
+project_created = signal('project-created')
+project_updated = signal('project-updated')
+project_unchanged = signal('project-unchanged')
+project_deleted = signal('project-deleted')

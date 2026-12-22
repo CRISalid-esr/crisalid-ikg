@@ -45,3 +45,33 @@ async def test_structures_topic_has_single_worker(mock_connect):  # pylint: disa
         for topic_workers in workers.values():
             for worker in topic_workers:
                 worker.cancel()
+
+
+async def test_projects_queue_is_bound_with_single_worker(
+        mock_connect):  # pylint: disable=unused-argument
+    """
+    The projects queue is declared with a dead-letter queue, bound to the directory exchange
+    with the projects routing key, and consumed by a single worker.
+    :param mock_connect:
+    :return:
+    """
+    settings = get_app_settings()
+    amqp_interface = AMQPInterface(settings)
+    await amqp_interface.connect()
+    workers = amqp_interface.message_processing_workers
+    try:
+        declare_calls = [c for c in amqp_interface.pika_channel.declare_queue.call_args_list
+                         if c.args and c.args[0] == settings.amqp_projects_queue_name]
+        assert len(declare_calls) == 1
+        arguments = declare_calls[0].kwargs["arguments"]
+        assert arguments["x-dead-letter-exchange"] == \
+               f"dlx.{settings.amqp_directory_exchange_name}"
+        assert arguments["x-dead-letter-routing-key"] == settings.amqp_projects_queue_name
+        projects_queue = amqp_interface.pika_queues[settings.amqp_projects_topic]
+        routing_keys = [c.kwargs.get("routing_key") for c in projects_queue.bind.call_args_list]
+        assert settings.amqp_directory_project_event_routing_key in routing_keys
+        assert len(workers[settings.amqp_projects_topic]) == 1
+    finally:
+        for topic_workers in workers.values():
+            for worker in topic_workers:
+                worker.cancel()

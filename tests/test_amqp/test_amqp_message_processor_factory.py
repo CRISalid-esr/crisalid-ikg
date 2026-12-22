@@ -62,3 +62,18 @@ def test_get_processor_invalid_topic(mock_queue) -> None:
         AMQPMessageProcessorFactory.get_processor(
             "invalid_topic", mock_queue
         )
+
+
+def test_get_project_processor(mock_queue) -> None:
+    """
+    Given the AMQPMessageProcessorFactory
+    When get_processor is called with the projects topic
+    Then an AMQPProjectMessageProcessor should be returned
+    """
+    # pylint: disable=import-outside-toplevel
+    from app.amqp.amqp_project_message_processor import AMQPProjectMessageProcessor
+    settings = get_app_settings()
+    processor = AMQPMessageProcessorFactory.get_processor(
+        settings.amqp_projects_topic, mock_queue
+    )
+    assert isinstance(processor, AMQPProjectMessageProcessor)

@@ -1,0 +1,138 @@
+{
+  "projects_event": {
+    "type": "updated",
+    "data": {
+      "identifiers": [
+        {
+          "type": "oscar",
+          "value": "oscar:project:2003"
+        }
+      ],
+      "kind": "project",
+      "names": [
+        {
+          "value": "Synthetic aborted project",
+          "language": "und"
+        }
+      ],
+      "status": "aborted",
+      "start_date": "2024-01-01",
+      "end_date": "2025-06-30",
+      "subjects": [],
+      "parts": [],
+      "contributions": [
+        {
+          "identifiers": [
+            {
+              "type": "oscar",
+              "value": "oscar:activityorganization:6001"
+            }
+          ],
+          "contributor": {
+            "entity": "organisation",
+            "identifiers": [
+              {
+                "type": "oscar",
+                "value": "oscar:organization:6412"
+              },
+              {
+                "type": "siret",
+                "value": "12345678900011"
+              },
+              {
+                "type": "uai",
+                "value": "0999999X"
+              }
+            ],
+            "name": "Université Exemple",
+            "short_name": "Univ. Exemple",
+            "country_code": "FR",
+            "city": "LYON"
+          },
+          "role": "beneficiary",
+          "funding": "oscar:activity:3002"
+        }
+      ],
+      "fundings": [
+        {
+          "identifiers": [
+            {
+              "type": "oscar",
+              "value": "oscar:activity:3002"
+            },
+            {
+              "type": "grant_number",
+              "value": "101000000"
+            }
+          ],
+          "status": "completed",
+          "providers": [
+            {
+              "organisation": {
+                "entity": "organisation",
+                "identifiers": [
+                  {
+                    "type": "oscar",
+                    "value": "oscar:organization:6415"
+                  }
+                ],
+                "name": "Fondation Exemple"
+              },
+              "position": "funder"
+            }
+          ],
+          "application": {
+            "identifiers": [
+              {
+                "type": "oscar",
+                "value": "oscar:activity:3002:application"
+              }
+            ],
+            "status": "accepted",
+            "addressees": [
+              {
+                "organisation": {
+                  "entity": "organisation",
+                  "identifiers": [
+                    {
+                      "type": "oscar",
+                      "value": "oscar:organization:6415"
+                    }
+                  ],
+                  "name": "Fondation Exemple"
+                },
+                "position": "funder"
+              }
+            ],
+            "requesters": [
+              {
+                "agent": {
+                  "entity": "organisation",
+                  "identifiers": [
+                    {
+                      "type": "oscar",
+                      "value": "oscar:organization:6412"
+                    },
+                    {
+                      "type": "siret",
+                      "value": "12345678900011"
+                    },
+                    {
+                      "type": "uai",
+                      "value": "0999999X"
+                    }
+                  ],
+                  "name": "Université Exemple",
+                  "short_name": "Univ. Exemple",
+                  "country_code": "FR",
+                  "city": "LYON"
+                },
+                "position": "beneficiary"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

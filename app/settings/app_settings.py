@@ -58,6 +58,7 @@ class AppSettings(BaseSettings):
         "crisalid-ikg-harvesting-events-interactive"
     amqp_people_queue_name: str = "crisalid-ikg-people-batch"
     amqp_structures_queue_name: str = "crisalid-ikg-structures-batch"
+    amqp_projects_queue_name: str = "crisalid-ikg-projects-batch"
     amqp_user_actions_interactive_queue_name: str = "crisalid-ikg-actions-interactive"
     amqp_wait_before_shutdown: int = 30
     amqp_task_parallelism_limit: int = 10
@@ -69,6 +70,7 @@ class AppSettings(BaseSettings):
     amqp_publications_exchange_name: str = "publications"
     amqp_people_topic: str = "people"
     amqp_structures_topic: str = "structures"
+    amqp_projects_topic: str = "projects"
     amqp_user_actions_interactive_topic: str = "user_actions_interactive"
     amqp_directory_exchange_name: str = "directory"
     amqp_graph_exchange_name: str = "graph"
@@ -106,6 +108,7 @@ class AppSettings(BaseSettings):
     amqp_graph_change_event_applied_routing_key: str = "event.changes.change.applied"
     amqp_graph_change_event_failed_routing_key: str = "event.changes.change.failed"
     amqp_directory_structure_event_routing_key: str = "event.structures.structure.*.batch"
+    amqp_directory_project_event_routing_key: str = "event.projects.project.*.batch"
     amqp_harvester_publication_retrieval_routing_key: str = "task.entity.references.retrieval"
 
     event_types_to_process: List[str] = [

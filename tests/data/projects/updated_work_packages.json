@@ -1,0 +1,88 @@
+{
+  "projects_event": {
+    "type": "updated",
+    "data": {
+      "identifiers": [
+        {
+          "type": "oscar",
+          "value": "oscar:project:2001"
+        }
+      ],
+      "kind": "project",
+      "names": [
+        {
+          "value": "Synthetic project with work packages",
+          "language": "und"
+        }
+      ],
+      "acronym": "SYNWP",
+      "status": "awaiting_start",
+      "subjects": [],
+      "parts": [
+        {
+          "identifiers": [
+            {
+              "type": "oscar",
+              "value": "oscar:workpackage:31"
+            }
+          ],
+          "kind": "work_package",
+          "code": "WP1",
+          "names": [
+            {
+              "value": "Data collection",
+              "language": "und"
+            }
+          ],
+          "subjects": [],
+          "parts": [],
+          "contributions": [
+            {
+              "identifiers": [
+                {
+                  "type": "oscar",
+                  "value": "oscar:workpackageperson:77"
+                }
+              ],
+              "contributor": {
+                "entity": "person",
+                "identifiers": [
+                  {
+                    "type": "oscar",
+                    "value": "oscar:person:9412"
+                  }
+                ],
+                "given_name": "Luca",
+                "family_name": "Ferrandi"
+              },
+              "role": "project_member"
+            }
+          ],
+          "fundings": []
+        },
+        {
+          "identifiers": [
+            {
+              "type": "oscar",
+              "value": "oscar:workpackage:32"
+            }
+          ],
+          "kind": "work_package",
+          "code": "WP2",
+          "names": [
+            {
+              "value": "Analysis",
+              "language": "und"
+            }
+          ],
+          "subjects": [],
+          "parts": [],
+          "contributions": [],
+          "fundings": []
+        }
+      ],
+      "contributions": [],
+      "fundings": []
+    }
+  }
+}

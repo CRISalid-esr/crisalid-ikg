@@ -1,0 +1,289 @@
+{
+  "projects_event": {
+    "type": "created",
+    "data": {
+      "identifiers": [
+        {
+          "type": "oscar",
+          "value": "oscar:project:1042"
+        }
+      ],
+      "kind": "project",
+      "names": [
+        {
+          "value": "Trade, Identity and Exchange on the Southern Shores. Coastal Communities in Late Antique Gaul",
+          "language": "und"
+        }
+      ],
+      "acronym": "TIDES",
+      "status": "ongoing",
+      "start_date": "2026-01-01",
+      "end_date": "2028-12-31",
+      "subjects": [
+        {
+          "scheme": "erc",
+          "code": "SH6_3",
+          "label": "Archéologie générale, archéométrie, archéologie des paysages"
+        }
+      ],
+      "public_description": [
+        {
+          "value": "Between the 3rd and 7th c. CE, the harbours of southern Gaul linked inland towns to Mediterranean trade.",
+          "language": "en"
+        }
+      ],
+      "generated_description": [
+        {
+          "value": "Le projet TIDES étudie les ports du sud de la Gaule.",
+          "language": "fr"
+        },
+        {
+          "value": "The TIDES project studies the harbours of southern Gaul.",
+          "language": "en"
+        }
+      ],
+      "parts": [],
+      "contributions": [
+        {
+          "identifiers": [
+            {
+              "type": "oscar",
+              "value": "oscar:participation:1042:9311:principal_investigator"
+            }
+          ],
+          "contributor": {
+            "entity": "person",
+            "identifiers": [
+              {
+                "type": "oscar",
+                "value": "oscar:person:9311"
+              },
+              {
+                "type": "local",
+                "value": "ckervella"
+              },
+              {
+                "type": "eppn",
+                "value": "ckervella@univ-example.fr"
+              }
+            ],
+            "given_name": "Claire",
+            "family_name": "Kervella"
+          },
+          "role": "principal_investigator",
+          "start_date": "2026-01-01",
+          "end_date": "2028-12-31"
+        },
+        {
+          "identifiers": [
+            {
+              "type": "oscar",
+              "value": "oscar:participation:1042:9412:principal_investigator"
+            }
+          ],
+          "contributor": {
+            "entity": "person",
+            "identifiers": [
+              {
+                "type": "oscar",
+                "value": "oscar:person:9412"
+              }
+            ],
+            "given_name": "Luca",
+            "family_name": "Ferrandi"
+          },
+          "role": "principal_investigator",
+          "start_date": "2026-01-01",
+          "end_date": "2028-12-31"
+        },
+        {
+          "identifiers": [
+            {
+              "type": "oscar",
+              "value": "oscar:activityorganization:5521"
+            }
+          ],
+          "contributor": {
+            "entity": "organisation",
+            "identifiers": [
+              {
+                "type": "oscar",
+                "value": "oscar:organization:6410"
+              },
+              {
+                "type": "nns",
+                "value": "200012345X"
+              },
+              {
+                "type": "local",
+                "value": "U990"
+              }
+            ],
+            "name": "LARIV : Laboratoire des rivages antiques (UMR 9990)",
+            "short_name": "UMR 9990 - LARIV",
+            "type_label": "Laboratoire",
+            "country_code": "FR",
+            "city": "ARLES",
+            "url": "https://lariv.example.org/"
+          },
+          "role": "host_structure",
+          "funding": "oscar:activity:2087"
+        },
+        {
+          "identifiers": [
+            {
+              "type": "oscar",
+              "value": "oscar:activityorganization:5523"
+            }
+          ],
+          "contributor": {
+            "entity": "organisation",
+            "identifiers": [
+              {
+                "type": "oscar",
+                "value": "oscar:organization:6412"
+              },
+              {
+                "type": "siret",
+                "value": "12345678900011"
+              },
+              {
+                "type": "uai",
+                "value": "0999999X"
+              }
+            ],
+            "name": "Université Exemple",
+            "short_name": "Univ. Exemple",
+            "country_code": "FR",
+            "city": "LYON"
+          },
+          "role": "coordinator",
+          "funding": "oscar:activity:2087"
+        }
+      ],
+      "fundings": [
+        {
+          "identifiers": [
+            {
+              "type": "oscar",
+              "value": "oscar:activity:2087"
+            },
+            {
+              "type": "local",
+              "value": "2025DRI01234"
+            }
+          ],
+          "name": "SUBVENTION – TIDES",
+          "status": "ongoing",
+          "start_date": "2026-01-01",
+          "end_date": "2028-12-31",
+          "monetary_amount": {
+            "value": "184300.00",
+            "currency": "EUR"
+          },
+          "providers": [
+            {
+              "organisation": {
+                "entity": "organisation",
+                "identifiers": [
+                  {
+                    "type": "oscar",
+                    "value": "oscar:organization:6415"
+                  }
+                ],
+                "name": "Fondation Exemple"
+              },
+              "position": "funder"
+            }
+          ],
+          "application": {
+            "identifiers": [
+              {
+                "type": "oscar",
+                "value": "oscar:activity:2087:application"
+              }
+            ],
+            "status": "accepted",
+            "addressees": [
+              {
+                "organisation": {
+                  "entity": "organisation",
+                  "identifiers": [
+                    {
+                      "type": "oscar",
+                      "value": "oscar:organization:6415"
+                    }
+                  ],
+                  "name": "Fondation Exemple"
+                },
+                "position": "funder"
+              }
+            ],
+            "requesters": [
+              {
+                "agent": {
+                  "entity": "person",
+                  "identifiers": [
+                    {
+                      "type": "oscar",
+                      "value": "oscar:person:9311"
+                    },
+                    {
+                      "type": "local",
+                      "value": "ckervella"
+                    },
+                    {
+                      "type": "eppn",
+                      "value": "ckervella@univ-example.fr"
+                    }
+                  ],
+                  "given_name": "Claire",
+                  "family_name": "Kervella"
+                },
+                "position": "principal_investigator"
+              },
+              {
+                "agent": {
+                  "entity": "person",
+                  "identifiers": [
+                    {
+                      "type": "oscar",
+                      "value": "oscar:person:9412"
+                    }
+                  ],
+                  "given_name": "Luca",
+                  "family_name": "Ferrandi"
+                },
+                "position": "principal_investigator"
+              },
+              {
+                "agent": {
+                  "entity": "organisation",
+                  "identifiers": [
+                    {
+                      "type": "oscar",
+                      "value": "oscar:organization:6412"
+                    },
+                    {
+                      "type": "siret",
+                      "value": "12345678900011"
+                    },
+                    {
+                      "type": "uai",
+                      "value": "0999999X"
+                    }
+                  ],
+                  "name": "Université Exemple",
+                  "short_name": "Univ. Exemple",
+                  "country_code": "FR",
+                  "city": "LYON"
+                },
+                "position": "coordinator"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

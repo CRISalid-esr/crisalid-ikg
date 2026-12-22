@@ -146,6 +146,55 @@ class AuthorityOrganizationService:
         )
         return await dao.get_authority_organization_root_by_uid(new_root_uid)
 
+    @staticmethod
+    def elect_authority_organization(root: AuthorityOrganizationRoot,
+                                     source_organization_uids: Set[str]) -> str:
+        """
+        Elect the authority organization standing for some source organizations within
+        a root: the only state of the root; otherwise the single state tracking one of
+        the source organizations; otherwise (no or several such states) the root itself.
+
+        :param root: root returned by get_or_create_authority_organization
+        :param source_organization_uids: uids of the source organizations to stand for
+        :return: uid of the elected state or root
+        """
+        assert len(root.states) > 0, (
+            "AuthorityOrganizationRoot should have at least one state")
+        # if the root has only one state, elect it directly
+        if len(root.states) == 1:
+            assert root.states[0].uid is not None
+            return root.states[0].uid
+        # root.uid cannot be None here as it has been created or fetched from the db
+        assert root.uid is not None
+        # Add a state if at least one source org uid belongs to that state's tracked uids
+        candidate_state_uids = set()
+        for state in root.states:
+            if any(so_uid in source_organization_uids
+                   for so_uid in state.source_organization_uids):
+                assert state.uid is not None
+                candidate_state_uids.add(state.uid)
+        if len(candidate_state_uids) == 1:
+            return next(iter(candidate_state_uids))
+        # if no state or multiple candidate states, elect the root
+        return root.uid
+
+    @classmethod
+    def elect_authority_organizations(cls,
+                                      root_objects: List[AuthorityOrganizationRoot],
+                                      source_organisations: List[SourceOrganization]
+                                      ) -> List[str]:
+        """
+        Elect one authority organization (state or root) per root, for the given
+        source organizations (see elect_authority_organization).
+
+        :param root_objects: roots returned by get_or_create_authority_organization
+        :param source_organisations: source organizations to stand for
+        :return: uids of the elected states or roots, one per root
+        """
+        source_org_uids = {so.uid for so in source_organisations}
+        return [cls.elect_authority_organization(root, source_org_uids)
+                for root in root_objects]
+
     @classmethod
     def split_cluster_into_root_and_states(
             cls,

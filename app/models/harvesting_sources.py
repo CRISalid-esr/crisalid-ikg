@@ -17,3 +17,4 @@ class HarvestingSource(str, Enum):
     SCIENCEPLUS = "scienceplus"
     OPENEDITION = "openedition"
     PERSEE = "persee"
+    OSCAR = "oscar"

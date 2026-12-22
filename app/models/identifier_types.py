@@ -33,6 +33,7 @@ class PersonIdentifierType(AgentIdentifierType):
     SCOPUS = "scopus"
     LOCAL = "local"
     EPPN = "eppn"
+    OSCAR = "oscar"
 
     @classmethod
     def get_pattern(cls, identifier_type):
@@ -73,6 +74,9 @@ class OrganizationIdentifierType(AgentIdentifierType):
     OPEN_ALEX = "openalex"
     ISNI = "isni"
     VIAF = "viaf"
+    OSCAR = "oscar"
+    VAT = "vat"
+    DUNS = "duns"
 
 
 class PublicationIdentifierType(Enum):

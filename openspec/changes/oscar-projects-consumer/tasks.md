@@ -5,58 +5,58 @@ Tests need the test Neo4j instance (see AGENTS.md). Run them with
 
 ## 1. Message models and fixtures
 
-- [ ] 1.1 Copy the five example messages of the CDB contract (`contracts/projects_event/examples/*.json`) into `tests/data/projects/`, and add a pytest fixture loading each by name; verify the fixtures load in a trivial test
-- [ ] 1.2 Add the message models in `app/models/projects/` (identifier, literal, subject, embedded person and organisation discriminated on `entity`, contribution, funding, application, recursive project node, event envelope), forbidding unknown fields and with the enums of the schema; verify with `tests/test_models/test_project_models.py` that all five examples validate
-- [ ] 1.3 Add a validator rejecting any project, part, contribution, funding or application without exactly one `oscar` identifier, and expose that value as the entity's uid; verify with tests for a missing `oscar` identifier and for an unknown field
-- [ ] 1.4 Add `oscar` to `HarvestingSource`, `oscar` to `PersonIdentifierType`, and `oscar`, `vat`, `duns` to `OrganizationIdentifierType`; verify with tests that `from_str` returns them and that a `SourceOrganization` and a `SourcePerson` of source `oscar` build their uid
+- [x] 1.1 Copy the five example messages of the CDB contract (`contracts/projects_event/examples/*.json`) into `tests/data/projects/`, and add a pytest fixture loading each by name; verify the fixtures load in a trivial test
+- [x] 1.2 Add the message models in `app/models/projects/` (identifier, literal, subject, embedded person and organisation discriminated on `entity`, contribution, funding, application, recursive project node, event envelope), forbidding unknown fields and with the enums of the schema; verify with `tests/test_models/test_project_models.py` that all five examples validate
+- [x] 1.3 Add a validator rejecting any project, part, contribution, funding or application without exactly one `oscar` identifier, and expose that value as the entity's uid; verify with tests for a missing `oscar` identifier and for an unknown field
+- [x] 1.4 Add `oscar` to `HarvestingSource`, `oscar` to `PersonIdentifierType`, and `oscar`, `vat`, `duns` to `OrganizationIdentifierType`; verify with tests that `from_str` returns them and that a `SourceOrganization` and a `SourcePerson` of source `oscar` build their uid
 
 ## 2. Graph schema
 
-- [ ] 2.1 Add uniqueness constraints on `uid` for `Project`, `Funding`, `FundingApplication` and `ProjectContribution`, and on `(type, value)` for `ProjectIdentifier` and `FundingIdentifier`, to `Neo4jSetup` and call them from `_create_constraints`; verify with a test in `tests/test_graph/` that the constraints exist after setup
-- [ ] 2.2 Add `project_name` and `project_description` to `Neo4jSetup._EMBEDDABLE_TYPES`; verify with the existing embeddable setup tests extended to these two types
-- [ ] 2.3 Document the project subgraph (nodes, relationships, ownership boundary, embeddable types) in the "Graph model" and "Embedding pipeline" sections of `AGENTS.md`; verify the section lists every relationship of design D5
+- [x] 2.1 Add uniqueness constraints on `uid` for `Project`, `Funding`, `FundingApplication` and `ProjectContribution`, and on `(type, value)` for `ProjectIdentifier` and `FundingIdentifier`, to `Neo4jSetup` and call them from `_create_constraints`; verify with a test in `tests/test_graph/` that the constraints exist after setup
+- [x] 2.2 Add `project_name` and `project_description` to `Neo4jSetup._EMBEDDABLE_TYPES`; verify with the existing embeddable setup tests extended to these two types
+- [x] 2.3 Document the project subgraph (nodes, relationships, ownership boundary, embeddable types) in the "Graph model" and "Embedding pipeline" sections of `AGENTS.md`; verify the section lists every relationship of design D5
 
 ## 3. Project DAO and queries
 
-- [ ] 3.1 Create `ProjectDAO` in `app/graph/neo4j/project_dao.py` and register it in `Neo4jDAOFactory`; verify the factory returns it for the project model
-- [ ] 3.2 Add the queries and DAO method writing a project and its parts: nodes merged by uid with labels `Project`, `WorkPackage`, `Task`, properties, `IS_PART_OF`, names, descriptions with the edge `type`, identifier nodes; verify with a DAO test on `updated_work_packages` (labels, nesting, absent optional fields, one text literal shared by two description kinds)
-- [ ] 3.3 Add the queries writing contributions (`Contribution:ProjectContribution`, `HAS_TARGET`, `HAS_CONTRIBUTION` from a given agent uid of any agent label, `ASSOCIATED_TO`); verify with a DAO test covering a person and an organisation agent, a contribution on a work package, and a contribution with and without a funding reference
-- [ ] 3.4 Add the queries writing fundings and applications (`FUNDED_BY`, numeric monetary amount and currency, funding identifiers, no funding name, `PROVIDES` with `position`, `REQUESTS`, `IS_REQUESTER_IN` and `IS_ADDRESSEE_OF` with `position`); verify with a DAO test on `created_tides`
-- [ ] 3.5 Make the write a single transaction that rebuilds the relationships of owned nodes and deletes owned nodes absent from the input, keeping the nodes still present; verify with a DAO test that removes one funding and one contribution, checks that the remaining nodes keep their element id, and checks that shared agents and literals are still there
-- [ ] 3.6 Add the query and DAO method deleting a project's owned subgraph, and a method reading and writing `message_hash`; verify with a DAO test that deletion leaves agents, literals and another project's nodes untouched, and that deleting a missing project is a no-op
+- [x] 3.1 Create `ProjectDAO` in `app/graph/neo4j/project_dao.py` and register it in `Neo4jDAOFactory`; verify the factory returns it for the project model
+- [x] 3.2 Add the queries and DAO method writing a project and its parts: nodes merged by uid with labels `Project`, `WorkPackage`, `Task`, properties, `IS_PART_OF`, names, descriptions with the edge `type`, identifier nodes; verify with a DAO test on `updated_work_packages` (labels, nesting, absent optional fields, one text literal shared by two description kinds)
+- [x] 3.3 Add the queries writing contributions (`Contribution:ProjectContribution`, `HAS_TARGET`, `HAS_CONTRIBUTION` from a given agent uid of any agent label, `ASSOCIATED_TO`); verify with a DAO test covering a person and an organisation agent, a contribution on a work package, and a contribution with and without a funding reference
+- [x] 3.4 Add the queries writing fundings and applications (`FUNDED_BY`, numeric monetary amount and currency, funding identifiers, no funding name, `PROVIDES` with `position`, `REQUESTS`, `IS_REQUESTER_IN` and `IS_ADDRESSEE_OF` with `position`); verify with a DAO test on `created_tides`
+- [x] 3.5 Make the write a single transaction that rebuilds the relationships of owned nodes and deletes owned nodes absent from the input, keeping the nodes still present; verify with a DAO test that removes one funding and one contribution, checks that the remaining nodes keep their element id, and checks that shared agents and literals are still there
+- [x] 3.6 Add the query and DAO method deleting a project's owned subgraph, and a method reading and writing `message_hash`; verify with a DAO test that deletion leaves agents, literals and another project's nodes untouched, and that deleting a missing project is a no-op
 
 ## 4. Agent resolution
 
-- [ ] 4.1 Move the election of an authority state or root for a source organisation from `SourceContributorMappingService` to `AuthorityOrganizationService`, and make the former call it; verify the existing affiliation statement tests still pass
-- [ ] 4.2 Create `ProjectAgentResolver` in `app/services/projects/` with the organisation rule for a `local` identifier (directory structure, else error log and skip, other identifiers unused); verify with tests for a known and an unknown `local`, asserting no source or authority organisation is created
-- [ ] 4.3 Add the organisation rule without `local` (source organisation of source `oscar`, cluster, authority organisation, election); verify with tests for a funder with only an `oscar` key, an organisation sharing a `siret` with an existing source organisation (same state, names of both sources kept), a shared `vat`, and the same organisation resolved twice
-- [ ] 4.4 Add the person rule for `local` and `eppn` (internal persons only, `local` first, warning when the two disagree, else error log and skip); verify with tests for a login match, an eppn-only match, a disagreement, and an unknown person with no source or external person created
-- [ ] 4.5 Add the person rule without `local` and `eppn` (source person of source `oscar`, match on other identifiers with internal persons first, else the person already recorded, else a new external person; no name matching); verify with tests for a new external researcher, the same researcher resolved twice, an `orcid` shared with an existing external person, and a homonym of an internal person
-- [ ] 4.6 Cache resolutions per message, keyed by the agent's `oscar` key, and return a skipped marker distinct from an agent uid; verify with a test that an agent embedded as contributor and requester is resolved once
+- [x] 4.1 Move the election of an authority state or root for a source organisation from `SourceContributorMappingService` to `AuthorityOrganizationService`, and make the former call it; verify the existing affiliation statement tests still pass
+- [x] 4.2 Create `ProjectAgentResolver` in `app/services/projects/` with the organisation rule for a `local` identifier (directory structure, else error log and skip, other identifiers unused); verify with tests for a known and an unknown `local`, asserting no source or authority organisation is created
+- [x] 4.3 Add the organisation rule without `local` (source organisation of source `oscar`, cluster, authority organisation, election); verify with tests for a funder with only an `oscar` key, an organisation sharing a `siret` with an existing source organisation (same state, names of both sources kept), a shared `vat`, and the same organisation resolved twice
+- [x] 4.4 Add the person rule for `local` and `eppn` (internal persons only, `local` first, warning when the two disagree, else error log and skip); verify with tests for a login match, an eppn-only match, a disagreement, and an unknown person with no source or external person created
+- [x] 4.5 Add the person rule without `local` and `eppn` (source person of source `oscar`, match on other identifiers with internal persons first, else the person already recorded, else a new external person; no name matching); verify with tests for a new external researcher, the same researcher resolved twice, an `orcid` shared with an existing external person, and a homonym of an internal person
+- [x] 4.6 Cache resolutions per message, keyed by the agent's `oscar` key, and return a skipped marker distinct from an agent uid; verify with a test that an agent embedded as contributor and requester is resolved once
 
 ## 5. Project service and signals
 
-- [ ] 5.1 Add `project_created`, `project_updated`, `project_unchanged` and `project_deleted` to `app/signals.py`; verify they can be imported and sent in a test
-- [ ] 5.2 Create `ProjectService` in `app/services/projects/project_service.py` with the upsert flow of design D1 (resolve agents, write, signal created or updated from the graph outcome, send `literal_updated`); verify with one service test per upsert example asserting the subgraph and the signal, including `updated` for a missing project and `created` for an existing one
-- [ ] 5.3 Apply the skip rule in the service: no contribution for a skipped contributor, no edge for a skipped provider, addressee or requester, the rest written; verify with tests for a skipped contributor and a skipped requester
-- [ ] 5.4 Add the message hash (SHA-256 of `data` with sorted keys): skip an identical message with a `project_unchanged` signal, and clear the hash when an agent was skipped; verify with tests that the same message twice writes nothing the second time, whatever its event type, and that a project with a skipped agent links it once the agent exists
-- [ ] 5.5 Add deletion to the service with the `project_deleted` signal; verify with a test on `deleted_project` applied to an existing project and applied twice
-- [ ] 5.6 Verify contribution re-pointing with a service test: an external person's contribution moves to the directory person when the contributor gains a login, and the external person keeps no project contribution
-- [ ] 5.7 Add regression tests for `merge_external_people` and `unlink_source_people_from_person` with a person holding a document contribution and a project contribution; verify both contributions end on the surviving person, or are removed with it, as design "Risks" describes
+- [x] 5.1 Add `project_created`, `project_updated`, `project_unchanged` and `project_deleted` to `app/signals.py`; verify they can be imported and sent in a test
+- [x] 5.2 Create `ProjectService` in `app/services/projects/project_service.py` with the upsert flow of design D1 (resolve agents, write, signal created or updated from the graph outcome, send `literal_updated`); verify with one service test per upsert example asserting the subgraph and the signal, including `updated` for a missing project and `created` for an existing one
+- [x] 5.3 Apply the skip rule in the service: no contribution for a skipped contributor, no edge for a skipped provider, addressee or requester, the rest written; verify with tests for a skipped contributor and a skipped requester
+- [x] 5.4 Add the message hash (SHA-256 of `data` with sorted keys): skip an identical message with a `project_unchanged` signal, and clear the hash when an agent was skipped; verify with tests that the same message twice writes nothing the second time, whatever its event type, and that a project with a skipped agent links it once the agent exists
+- [x] 5.5 Add deletion to the service with the `project_deleted` signal; verify with a test on `deleted_project` applied to an existing project and applied twice
+- [x] 5.6 Verify contribution re-pointing with a service test: an external person's contribution moves to the directory person when the contributor gains a login, and the external person keeps no project contribution
+- [x] 5.7 Add regression tests for `merge_external_people` and `unlink_source_people_from_person` with a person holding a document contribution and a project contribution; verify both contributions end on the surviving person, or are removed with it, as design "Risks" describes
 
 ## 6. AMQP consumer
 
-- [ ] 6.1 Add settings `amqp_projects_topic`, `amqp_projects_queue_name` and `amqp_directory_project_event_routing_key` with the defaults of design D2; verify they are readable from the test settings
-- [ ] 6.2 Create `AMQPProjectMessageProcessor` (decode, check the `projects_event` envelope, validate, dispatch `created` / `updated` / `unchanged` to the upsert and `deleted` to the deletion) and register it in `AMQPMessageProcessorFactory`; verify with processor tests in `tests/test_amqp/` for each event type and for an invalid message that raises and leaves the graph unchanged
-- [ ] 6.3 Bind the projects queue to the `directory` exchange with a dead-letter queue in `AMQPInterface`, add its routing key, and attach one worker (`parallelism=False`); verify with the existing AMQP interface tests extended to the projects topic
-- [ ] 6.4 Document the projects topic in the "Message-driven design" table and the signal list of `AGENTS.md`; verify the table has a Projects row naming the processor
+- [x] 6.1 Add settings `amqp_projects_topic`, `amqp_projects_queue_name` and `amqp_directory_project_event_routing_key` with the defaults of design D2; verify they are readable from the test settings
+- [x] 6.2 Create `AMQPProjectMessageProcessor` (decode, check the `projects_event` envelope, validate, dispatch `created` / `updated` / `unchanged` to the upsert and `deleted` to the deletion) and register it in `AMQPMessageProcessorFactory`; verify with processor tests in `tests/test_amqp/` for each event type and for an invalid message that raises and leaves the graph unchanged
+- [x] 6.3 Bind the projects queue to the `directory` exchange with a dead-letter queue in `AMQPInterface`, add its routing key, and attach one worker (`parallelism=False`); verify with the existing AMQP interface tests extended to the projects topic
+- [x] 6.4 Document the projects topic in the "Message-driven design" table and the signal list of `AGENTS.md`; verify the table has a Projects row naming the processor
 
 ## 7. Integration checks
 
-- [ ] 7.1 Run an end-to-end test publishing `created_tides`, then `updated_aborted_project`-style changes, then a deletion through the processor, with structures and people loaded first; verify the final graph holds no node of the project and all shared agents
-- [ ] 7.2 Run `APP_ENV=TEST pytest` and verify the whole suite passes
-- [ ] 7.3 Run `pylint --rcfile=.pylintrc app/` and verify there is no E-level issue and the score has not regressed
-- [ ] 7.4 Run `openspec validate oscar-projects-consumer --strict` and verify the change is valid
+- [x] 7.1 Run an end-to-end test publishing `created_tides`, then `updated_aborted_project`-style changes, then a deletion through the processor, with structures and people loaded first; verify the final graph holds no node of the project and all shared agents
+- [x] 7.2 Run `APP_ENV=TEST pytest` and verify the whole suite passes
+- [x] 7.3 Run `pylint --rcfile=.pylintrc app/` and verify there is no E-level issue and the score has not regressed
+- [x] 7.4 Run `openspec validate oscar-projects-consumer --strict` and verify the change is valid
 
 ## Workflow follow-up
 
