@@ -222,6 +222,16 @@ through `REQUESTS`.
 - A part that moves to another project of the same source is handled by the
   `MERGE` on uid: its `IS_PART_OF` edge is rebuilt by the project that now
   contains it.
+- A funding that moves to another project, or to another part, is handled
+  differently: its ownership edge `FUNDED_BY` is incoming, so it is not
+  removed with the outgoing edges of the project being written. Step 3 also
+  removes the incoming `FUNDED_BY` edges of the fundings of the message,
+  whatever project or part they come from; the project being written
+  recreates its own just after. The funding then belongs to the last message
+  containing it, and the former project no longer reaches it by traversal:
+  updating or deleting that project leaves the funding and its application
+  untouched, even when its message arrives later. The message hash is not
+  involved.
 
 *Alternative:* delete the whole owned subgraph and recreate it. Rejected: node
 identity would change on every update, which breaks anything that later

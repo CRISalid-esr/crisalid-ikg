@@ -7,6 +7,7 @@ from app.graph.neo4j.neo4j_dao import Neo4jDAO
 from app.graph.neo4j.project_dao import ProjectDAO
 from app.models.projects.project_agents import ResolvedAgent, ProjectAgentLabel
 from app.models.projects.project_event import ProjectsEventMessage, ProjectNodeMessage
+from tests.fixtures.project_fixtures import MOVED_FUNDING_UID, OTHER_FUNDING_UID, tides_variant
 
 PERSON = ProjectAgentLabel.PERSON
 ORGANIZATION_UNIT = ProjectAgentLabel.ORGANIZATION_UNIT
@@ -401,3 +402,121 @@ async def test_message_hash(project_event_json_data, shared_agents):
     assert await dao.get_message_hash(project.uid) is None
     rows = await _run("MATCH (p:WorkPackage) WHERE p.message_hash IS NOT NULL RETURN count(p) AS n")
     assert rows == [{"n": 0}]
+
+
+# Funding moved to another project
+
+async def _funding_state(funding_uid: str) -> dict | None:
+    """The funding, its application and their edges, or None if the funding is gone"""
+    rows = await _run(
+        "MATCH (f:Funding {uid: $uid}) "
+        "OPTIONAL MATCH (a:FundingApplication)-[:REQUESTS]->(f) "
+        "RETURN [(p)-[:FUNDED_BY]->(f) | p.uid] AS funded, "
+        "[(o)-[r:PROVIDES]->(f) | o.uid + ':' + r.position] AS providers, "
+        "a.uid AS application, "
+        "[(x)-[r:IS_REQUESTER_IN]->(a) | x.uid + ':' + r.position] AS requesters, "
+        "[(x)-[r:IS_ADDRESSEE_OF]->(a) | x.uid + ':' + r.position] AS addressees",
+        uid=funding_uid)
+    if not rows:
+        return None
+    return {key: sorted(value) if isinstance(value, list) else value
+            for key, value in rows[0].items()}
+
+
+async def _write(data: dict, agents: dict[str, ResolvedAgent]) -> None:
+    await _dao().write_project(_project(data), agents)
+
+
+async def _funding_moved_to_b(project_event_json_data, shared_agents) -> dict:
+    """
+    Write A (oscar:project:2101) with the funding, then B (oscar:project:2102) with it.
+    :return: the state of the funding linked to B only
+    """
+    tides = project_event_json_data("created_tides")
+    await _write(tides_variant(tides, 2101), shared_agents)
+    await _write(tides_variant(tides, 2102, with_contributions=False), shared_agents)
+    state = await _funding_state(MOVED_FUNDING_UID)
+    assert state is not None and state["application"] is not None
+    assert state["providers"] and state["requesters"] and state["addressees"]
+    return {**state, "funded": ["oscar:project:2102"]}
+
+
+async def test_funding_moved_then_former_project_updated(project_event_json_data,
+                                                         shared_agents):
+    """
+    Given a funding written with project A, then with project B
+    When A is updated without the funding
+    Then the funding, its application and their edges remain, linked to B only
+    """
+    expected = await _funding_moved_to_b(project_event_json_data, shared_agents)
+
+    await _write(tides_variant(project_event_json_data("created_tides"), 2101,
+                               with_funding=False), shared_agents)
+
+    assert await _funding_state(MOVED_FUNDING_UID) == expected
+
+
+async def test_funding_moved_then_former_project_deleted(project_event_json_data,
+                                                         shared_agents):
+    """
+    Given a funding written with project A, then with project B
+    When A is deleted
+    Then the funding, its application and their edges remain, linked to B only
+    """
+    expected = await _funding_moved_to_b(project_event_json_data, shared_agents)
+
+    assert await _dao().delete_project("oscar:project:2101")
+
+    assert await _funding_state(MOVED_FUNDING_UID) == expected
+
+
+async def test_funding_moved_after_former_project_update(project_event_json_data,
+                                                         shared_agents):
+    """
+    Given a funding written with project A, then A updated without it
+    When B is written with the funding
+    Then the funding is linked to B only
+    """
+    tides = project_event_json_data("created_tides")
+    await _write(tides_variant(tides, 2101), shared_agents)
+    await _write(tides_variant(tides, 2101, with_funding=False), shared_agents)
+    await _write(tides_variant(tides, 2102, with_contributions=False), shared_agents)
+
+    state = await _funding_state(MOVED_FUNDING_UID)
+    assert state is not None and state["funded"] == ["oscar:project:2102"]
+    assert state["application"] == f"{MOVED_FUNDING_UID}:application"
+
+
+async def test_funding_moved_between_parts(project_event_json_data, shared_agents):
+    """
+    Given a funding of the first work package of a project
+    When the project is written with the funding under the second work package
+    Then the funding is linked to the second work package only
+    """
+    data = project_event_json_data("updated_work_packages")
+    funding = tides_variant(project_event_json_data("created_tides"), 2001)[
+        "projects_event"]["data"]["fundings"][0]
+    parts = data["projects_event"]["data"]["parts"]
+    parts[0]["fundings"] = [funding]
+    await _write(data, shared_agents)
+    parts[0]["fundings"], parts[1]["fundings"] = [], [funding]
+    await _write(data, shared_agents)
+
+    state = await _funding_state(MOVED_FUNDING_UID)
+    assert state is not None and state["funded"] == ["oscar:workpackage:32"]
+
+
+async def test_funding_moved_leaves_other_fundings(project_event_json_data, shared_agents):
+    """
+    Given project A with two fundings
+    When B is written with one of them
+    Then A's other funding, its application and their edges are unchanged
+    """
+    tides = project_event_json_data("created_tides")
+    await _write(tides_variant(tides, 2101, extra_funding=True), shared_agents)
+    before = await _funding_state(OTHER_FUNDING_UID)
+    assert before is not None and before["funded"] == ["oscar:project:2101"]
+
+    await _write(tides_variant(tides, 2102, with_contributions=False), shared_agents)
+
+    assert await _funding_state(OTHER_FUNDING_UID) == before

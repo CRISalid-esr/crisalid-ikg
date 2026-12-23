@@ -82,6 +82,14 @@ Supersedes the "removed with it" behaviour checked by task 5.7.
 - [x] 9.7 Move `IS_REQUESTER_IN` in `merge_external_people.cypher`; verify the test of 9.4 passes
 - [x] 9.8 Run `tests/test_services/test_contribution_person_consistency.py`, `APP_ENV=TEST pytest`, `pylint --rcfile=.pylintrc app/` and `openspec validate oscar-projects-consumer --strict`; verify all pass and the score has not regressed
 
+## 10. Funding moved to another project
+
+- [x] 10.1 Add DAO tests: A written with a funding, B with the same funding, then A without it — the funding, its application and their providers, addressees and requesters remain, linked to B only; same start with A deleted; verify both fail before the fix because the funding is deleted
+- [x] 10.2 Add a service test: after the first test's sequence, B's message sent again returns UNCHANGED and the funding is still there; verify it fails before the fix
+- [x] 10.3 Add DAO tests: A without the funding then B with it — the funding is linked to B only; a funding moving between two parts of one project is linked to the new part only; writing B leaves A's other fundings untouched
+- [x] 10.4 In `delete_project_owned_relationships.cypher`, also delete the incoming `FUNDED_BY` edges of the given fundings; verify the tests of 10.1, 10.2 and 10.3 pass
+- [x] 10.5 Run `APP_ENV=TEST pytest`, `pylint --rcfile=.pylintrc app/` and `openspec validate oscar-projects-consumer --strict`; verify all pass and the score has not regressed
+
 ## Workflow follow-up
 
 - Done: queue and dead-letter queue declared in crisalid-deployment, branch `ikg-projects-queue` (`docker/crisalid-bus/definitions.sample.json`, message catalog, projects documentation page).

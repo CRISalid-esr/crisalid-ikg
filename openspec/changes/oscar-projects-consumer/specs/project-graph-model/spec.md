@@ -186,3 +186,22 @@ because a project changed or was deleted.
 - **GIVEN** a person with a contribution to a document and a contribution to a project
 - **WHEN** the project is deleted
 - **THEN** the person's document contribution is unchanged
+
+### Requirement: Funding owned by the last message containing it
+A funding and its application SHALL belong to the project of the last
+message that contains the funding. Writing a project SHALL remove the
+`FUNDED_BY` relationships from any other project or part to the fundings of
+its message, so that updating or deleting the former project leaves the
+funding and its application untouched.
+
+#### Scenario: New project first, then update of the former one
+- **GIVEN** project `oscar:project:2101` written with funding `oscar:activity:3101`
+- **AND** project `oscar:project:2102` then written with that funding
+- **WHEN** project `oscar:project:2101` is updated without the funding
+- **THEN** the funding, its application, its providers, addressees and requesters remain, the funding is linked by `FUNDED_BY` from `oscar:project:2102` only, and the same message for `oscar:project:2102` sent again changes nothing
+
+#### Scenario: New project first, then deletion of the former one
+- **GIVEN** project `oscar:project:2101` written with funding `oscar:activity:3101`
+- **AND** project `oscar:project:2102` then written with that funding
+- **WHEN** project `oscar:project:2101` is deleted
+- **THEN** the funding and its application remain, linked by `FUNDED_BY` from `oscar:project:2102` only

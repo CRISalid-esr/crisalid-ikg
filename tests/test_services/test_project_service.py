@@ -13,6 +13,7 @@ from app.services.people.people_service import PeopleService
 from app.services.projects.project_service import ProjectService
 from app.signals import (project_created, project_updated, project_unchanged, project_deleted,
                          literal_updated)
+from tests.fixtures.project_fixtures import MOVED_FUNDING_UID, tides_variant
 
 PROJECT_SIGNALS = {
     "created": project_created,
@@ -385,6 +386,31 @@ def _organisation_identifiers(data: dict, oscar_key: str) -> list[dict]:
     _walk(data)
     assert found
     return [identifier for identifiers in found for identifier in identifiers]
+
+
+async def test_funding_moved_survives_former_project_update(
+        project_event_json_data, persisted_project_person_ckervella,
+        persisted_project_research_unit_lariv):  # pylint: disable=unused-argument
+    """
+    Given a funding written with project A, then with project B
+    And A updated without the funding
+    When B's message is sent again
+    Then it is unchanged and the funding is still linked to B
+    """
+    service = ProjectService()
+    tides = project_event_json_data("created_tides")
+    project_b = tides_variant(tides, 2102, with_contributions=False)
+    await service.upsert_project(_event(tides_variant(tides, 2101)))
+    await service.upsert_project(_event(project_b))
+    await service.upsert_project(_event(tides_variant(tides, 2101, with_funding=False)))
+
+    status = await service.upsert_project(_event(project_b))
+
+    assert status == Neo4jDAO.Status.UNCHANGED
+    rows = await _run(
+        "MATCH (p:Project)-[:FUNDED_BY]->(:Funding {uid: $uid})"
+        "<-[:REQUESTS]-(:FundingApplication) RETURN p.uid AS uid", uid=MOVED_FUNDING_UID)
+    assert rows == [{"uid": "oscar:project:2102"}]
 
 
 # Re-pointing
