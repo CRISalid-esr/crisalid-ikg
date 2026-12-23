@@ -7,6 +7,8 @@ import typer
 from app.amqp.message_mode import MessageMode
 from app.commands import with_app_lifecycle
 from app.config import get_app_settings
+from app.services.authority_organizations.shared_authority_state_repair_service import \
+    SharedAuthorityStateRepairReport, SharedAuthorityStateRepairService
 from app.services.documents.document_service import DocumentService
 from app.signals import document_updated
 
@@ -120,6 +122,65 @@ def recompute_metadata_all():
                 typer.echo(f"Error recomputing metadata for document {uid}: {e}")
 
     asyncio.run(_recompute_metadata_all())
+
+
+@document_cli.command()
+def repair_shared_authority_state(
+        dry_run: bool = typer.Option(False, "--dry-run",
+                                     help="Report what would be done, write nothing"),
+        batch_size: int = typer.Option(10, "--batch-size",
+                                       help="Number of documents recomputed concurrently"),
+):
+    """
+    Repair the authority organization state shared by organisations without identifiers:
+    set it aside, recompute the documents affiliated to it, remove the leftover affiliation
+    statements and delete it once nothing points to it. Can be run again safely.
+    """
+
+    @with_app_lifecycle
+    async def _repair():
+        report = await SharedAuthorityStateRepairService().repair(
+            dry_run=dry_run, batch_size=batch_size, progress=typer.echo)
+        _echo_repair_report(report, dry_run)
+
+    asyncio.run(_repair())
+
+
+def _echo_repair_report(report: SharedAuthorityStateRepairReport, dry_run: bool) -> None:
+    if report.ambiguous_state_uids:
+        typer.echo("Several shared authority organization states found, nothing done: "
+                   f"{', '.join(report.ambiguous_state_uids)}")
+        return
+    if report.nothing_to_repair:
+        typer.echo("No shared authority organization state: nothing to repair.")
+        return
+    status = "already set aside" if report.already_set_aside else "not set aside"
+    typer.echo(f"Shared authority organization state {report.state_uid} "
+               f"({report.state_name or 'no name'}, {status}).")
+    typer.echo(f"Affiliated contributions: {report.contribution_count}, "
+               f"documents to recompute: {len(report.document_uids)}.")
+    typer.echo(f"Other relations: {_format_relations(report.foreign_relations)}.")
+    if dry_run:
+        typer.echo("Dry run: nothing written.")
+        return
+    typer.echo(f"Documents recomputed: {report.recomputed}, "
+               f"failed: {len(report.failed_document_uids)}.")
+    for uid in report.failed_document_uids:
+        typer.echo(f"  failed: {uid}")
+    if report.incomplete:
+        typer.echo("Repair incomplete: the shared state and the links of the failed documents "
+                   "were kept. Run the command again to retry them.")
+        return
+    typer.echo(f"Leftover affiliation statements removed: {report.unlinked}.")
+    if report.deleted:
+        typer.echo("Shared state deleted.")
+    else:
+        typer.echo("Shared state kept, still pointed to by: "
+                   f"{_format_relations(report.remaining_relations)}.")
+
+
+def _format_relations(relations: dict[str, int]) -> str:
+    return ", ".join(f"{t} ({n})" for t, n in relations.items()) or "none"
 
 
 @document_cli.command()

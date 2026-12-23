@@ -262,6 +262,22 @@ python -m app.cli documents recompute-topics-all --force
 
 `--batch-size` overrides `TAXI_BATCH_SIZE`; `--no-dispatch` disables the `document_updated` events emitted for documents whose topics changed. The command stops when the circuit breaker opens; rerun it later.
 
+### Repairing the authority organization state shared by organisations without identifiers
+
+Before issue #437 was fixed, every organisation without identifiers was merged into one authority organization state, renamed after the last organisation written to it. Graphs written by earlier versions are repaired with:
+
+```bash
+# report the shared state, the affected documents and its other relations; writes nothing
+APP_ENV=DEV python -m app.cli documents repair-shared-authority-state --dry-run
+
+# repair, one document at a time
+APP_ENV=DEV python -m app.cli documents repair-shared-authority-state --batch-size 1
+```
+
+The command sets the shared state aside, fully recomputes every document affiliated to it (Unpaywall and Crisalid-taxi calls, `document_updated` events), removes the leftover affiliation statements, and deletes the state if nothing else is linked to it. Otherwise it reports the remaining relations and keeps the state. It can be interrupted and run again: the next run resumes with the documents still affiliated to the set-aside state. If a document fails to recompute, the command removes no link and keeps the state, lists the failed documents and asks to be run again; the next run retries only them.
+
+Always pass `--batch-size 1`. With larger batches, documents recomputed concurrently that share co-authors deadlock on their source people clusters and fail.
+
 ### Project and dependencies installation
 
 

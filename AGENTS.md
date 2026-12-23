@@ -106,11 +106,13 @@ HTTP is a secondary interface; it does not drive writes.
 ```
 people       — dispatch_event, dispatch_all
 structures   — dispatch_event, dispatch_all
-documents    — recompute_metadata, dispatch_event
+documents    — recompute_metadata, dispatch_event, repair-shared-authority-state
 source_records / source_journals — maintenance commands
 ```
 
 CLI commands bootstrap the full app lifecycle (`@with_app_lifecycle` decorator initialises Neo4j and AMQP connections) and then manually fire signals or call services. This is the main tool for admin and testing operations.
+
+`documents repair-shared-authority-state [--dry-run] [--batch-size N]` repairs graphs written before authority organisation states without identifiers were keyed by their normalised name (issue #437), where all such organisations were merged into one state. It sets that state aside, fully recomputes the documents affiliated to it, removes the leftover affiliation statements, and deletes the state if it has no other relation (otherwise it reports them and keeps it). If a document fails to recompute, it removes no link and keeps the state, so that the next run retries the failed documents. It can be run again safely. Deploy the fix and run the repair before the Oscar projects DAG first runs, so that no project links to the shared state.
 
 ### Neo4j setup
 
