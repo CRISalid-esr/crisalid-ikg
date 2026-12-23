@@ -54,7 +54,7 @@ Neo4j is the **only** implemented graph backend. It is accessed **exclusively** 
 
 ### Message-driven design
 
-Although the app runs as a FastAPI process, the primary driver of work is **AMQP** (RabbitMQ), not HTTP. The five inbound topic queues are:
+Although the app runs as a FastAPI process, the primary driver of work is **AMQP** (RabbitMQ), not HTTP. The six inbound topic queues are:
 
 | Topic | Processor | Responsibility |
 |---|---|---|
@@ -63,6 +63,7 @@ Although the app runs as a FastAPI process, the primary driver of work is **AMQP
 | Structures | `AMQPStructureMessageProcessor` | Research unit events |
 | User actions | `AMQPUserActionsMessageProcessor` | Graph-side task requests |
 | Harvesting events | `AMQPHarvestingEventsMessageProcessor` | Harvesting state and result notifications |
+| Projects | `AMQPProjectMessageProcessor` | Directory bridge `projects_event` messages (research projects from Oscar); one worker |
 
 Each processor runs with configurable parallelism (default 10 workers). Inbound messages are placed on internal asyncio queues; workers pull from these queues and call services.
 
@@ -77,6 +78,7 @@ Outbound events are published by AMQP message factories, triggered by blinker si
 - `document_created/updated/unchanged/deleted`, `document_created_from_sources`, `document_sources_changed`
 - `source_record_created/updated`, `source_journal_created/updated/unchanged/deleted`
 - `publications_to_be_updated`, `harvesting_state_event_received`, `harvesting_result_event_received`
+- `project_created/updated/unchanged/deleted` (sent with `project_uid`; not republished on the `graph` exchange)
 
 Signal handlers are registered at startup in `CrisalidIKG.__init__` (app/crisalid_ikg.py). Key listener wiring:
 
@@ -154,7 +156,7 @@ APP_ENV=TEST pytest -m current
 Embedding support is optional, controlled by `embedding_enabled` (default `False`). When enabled, selected `Literal` and `TextLiteral` nodes carry a `:Embeddable` label and a Neo4j vector index (`embeddable_embedding`) is maintained on their `embedding` property.
 
 **Embeddable literal types** (defined in `Neo4jSetup._EMBEDDABLE_TYPES`):
-`organization_long_label`, `organization_description`, `research_unit_name`, `research_unit_description`, `institution_name`, `institution_country_name`, `institution_state_name`, `institution_continent_name`, `concept_pref_label`, `concept_alt_label`, `concept_definition`, `document_title`, `document_abstract`, `authority_organization_state_name`
+`organization_long_label`, `organization_description`, `research_unit_name`, `research_unit_description`, `institution_name`, `institution_country_name`, `institution_state_name`, `institution_continent_name`, `concept_pref_label`, `concept_alt_label`, `concept_definition`, `document_title`, `document_abstract`, `authority_organization_state_name`, `project_name`, `project_description`
 
 Non-embeddable types (e.g. `person_first_name`, `person_last_name`) never receive the `:Embeddable` label.
 
@@ -258,6 +260,38 @@ When a contribution affiliation cannot be resolved to a specific state, it links
 ### Journals
 
 **Journal** nodes are linked to `JournalArticle` documents via **PUBLISHED_IN**. A Journal carries `titles` (list of strings), `publisher`, and `issn_l` (linking ISSN). Individual ISSNs are stored as **JournalIdentifier** nodes linked by **HAS_IDENTIFIER**.
+
+### Projects
+
+Research projects come from Oscar, through the `projects_event` messages of the directory bridge. A message carries the full state of one top-level project.
+
+| Node | Labels | Properties |
+|---|---|---|
+| Top-level project | `Project` | `uid`, `acronym`, `code`, `status`, `start_date`, `end_date`, `message_hash` |
+| Work package / task | `Project:WorkPackage`, `Project:Task` | same, without `message_hash` |
+| Contribution | `Contribution:ProjectContribution` | `uid`, `role`, `start_date`, `end_date` |
+| Funding | `Funding` | `uid`, `status`, `start_date`, `end_date`, `monetary_amount_value` (number), `monetary_amount_currency` |
+| Funding application | `FundingApplication` | `uid`, `status` |
+| Identifiers | `ProjectIdentifier`, `FundingIdentifier` | `type`, `value` |
+
+The `uid` of a project, part, contribution, funding and application is the value of its `oscar` identifier (e.g. `oscar:project:1042`).
+
+Relationships:
+- `(part)-[:IS_PART_OF]->(project or part)`
+- `(project or part)-[:HAS_NAME]->(:Literal {type: "project_name"})`
+- `(project or part)-[:HAS_DESCRIPTION {type}]->(:TextLiteral {type: "project_description"})`, with `type` ∈ `internal`, `public`, `generated` on the edge
+- `(project or part)-[:HAS_IDENTIFIER]->(:ProjectIdentifier)`, `(funding)-[:HAS_IDENTIFIER]->(:FundingIdentifier)`
+- `(agent)-[:HAS_CONTRIBUTION]->(:ProjectContribution)-[:HAS_TARGET]->(project or part)`
+- `(:ProjectContribution)-[:ASSOCIATED_TO]->(:Funding)`
+- `(project)-[:FUNDED_BY]->(:Funding)`
+- `(organisation)-[:PROVIDES {position}]->(:Funding)`
+- `(:FundingApplication)-[:REQUESTS]->(:Funding)`
+- `(agent)-[:IS_REQUESTER_IN {position}]->(:FundingApplication)`
+- `(organisation)-[:IS_ADDRESSEE_OF {position}]->(:FundingApplication)`
+
+An agent is a `Person`, an `OrganizationUnit`, an `AuthorityOrganizationState` or an `AuthorityOrganizationRoot`.
+
+**Ownership boundary**: parts, project contributions, fundings and applications belong to one top-level project and are rewritten or deleted with it. Persons, organization units, source persons and organizations, authority organizations, literals and identifier nodes are shared and never deleted with a project. Project contributions share the `Contribution` label with document contributions; queries on `:Contribution` that are not anchored on a document also see them.
 
 ### Literals and TextLiterals
 

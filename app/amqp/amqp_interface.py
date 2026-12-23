@@ -29,9 +29,12 @@ class AMQPInterface:
         self.pika_connexion: aio_pika.abc.AbstractRobustConnection | None = None
         self.inner_tasks_queues: dict[str, asyncio.Queue] = {}
         self.message_processing_workers: dict[str, List[asyncio.Task]] = defaultdict(list)
+        # topics attached with parallelism=False: listen never adds a worker to them
+        self.sequential_topics: set[str] = set()
         self.keys = {
             "people": [self.settings.amqp_directory_people_event_routing_key],
             "structures": [self.settings.amqp_directory_structure_event_routing_key],
+            "projects": [self.settings.amqp_directory_project_event_routing_key],
             "publications_batch": [
                 self.settings.amqp_harvester_reference_event_batch_routing_key],
             "publications_interactive": [
@@ -72,6 +75,10 @@ class AMQPInterface:
                                self.settings.amqp_structures_topic,
                                self.settings.amqp_structures_queue_name,
                                with_dlq=True)
+        await self._bind_queue(self.settings.amqp_directory_exchange_name,
+                               self.settings.amqp_projects_topic,
+                               self.settings.amqp_projects_queue_name,
+                               with_dlq=True)
         await self._bind_queue(self.settings.amqp_publications_exchange_name,
                                self.settings.amqp_publications_batch_topic,
                                self.settings.amqp_publications_batch_queue_name,
@@ -101,6 +108,10 @@ class AMQPInterface:
         # created by messages published just before it
         self._attach_message_processing_workers(
             self.settings.amqp_structures_topic, parallelism=False)
+        # Projects are processed sequentially: projects often share funders and partners,
+        # whose authority organizations must not be created concurrently
+        self._attach_message_processing_workers(
+            self.settings.amqp_projects_topic, parallelism=False)
         self._attach_message_processing_workers(self.settings.amqp_user_actions_interactive_topic)
         self._attach_message_processing_workers(self.settings.amqp_harvesting_events_batch_topic)
         self._attach_message_processing_workers(
@@ -137,11 +148,14 @@ class AMQPInterface:
 
         :param topic: AMQP topic
         :param parallelism: if False, a single worker is created so that messages
-            are processed sequentially in the order they were received
+            are processed sequentially in the order they were received, and listen
+            never adds another one
         """
         logger.info(f"Attaching message processing workers for topic: {topic}")
         self.inner_tasks_queues[topic] = asyncio.Queue(
             maxsize=self.INNER_TASKS_QUEUE_LENGTH)
+        if not parallelism:
+            self.sequential_topics.add(topic)
         workers_count = self.settings.amqp_task_parallelism_limit if parallelism else 1
         for worker_id in range(workers_count):
             self._attach_message_processing_worker(topic, worker_id)
@@ -173,7 +187,8 @@ class AMQPInterface:
                     logger.debug(f"Received message: {message.body}")
                     logger.debug(f"Number of messages in queue before adding :"
                                  f" {queue_size}")
-                    if queue_size == self.settings.amqp_prefetch_count - 2:
+                    if queue_size == self.settings.amqp_prefetch_count - 2 \
+                            and topic not in self.sequential_topics:
                         logger.warning(f"Queue for topic '{topic}' is almost full. "
                                        f"Attaching a new worker to process messages.")
                         self._attach_message_processing_worker(

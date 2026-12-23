@@ -28,5 +28,13 @@ CALL {
     MERGE (person_to_keep)-[:RECORDED_BY]->(source_person)
 }
 
+// Transfer IS_REQUESTER_IN relationships with their position, without duplicates
+CALL {
+    WITH person_to_keep, person_to_merge
+    MATCH (person_to_merge)-[rel:IS_REQUESTER_IN]->(application:FundingApplication)
+    MERGE (person_to_keep)-[:IS_REQUESTER_IN {position: rel.position}]->(application)
+    DELETE rel
+}
+
 // Delete person_to_merge and its remaining relationships
 DETACH DELETE person_to_merge

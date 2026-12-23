@@ -3,6 +3,7 @@ import asyncio
 from app.amqp.amqp_harvesting_events_message_processor import AMQPHarvestingEventsMessageProcessor
 from app.amqp.amqp_message_processor import AMQPMessageProcessor
 from app.amqp.amqp_people_message_processor import AMQPPeopleMessageProcessor
+from app.amqp.amqp_project_message_processor import AMQPProjectMessageProcessor
 from app.amqp.amqp_reference_message_processor import AMQReferenceMessageProcessor
 from app.amqp.amqp_structure_message_processor import AMQPStructureMessageProcessor
 from app.amqp.amqp_user_actions_message_processor import AMQPUserActionsMessageProcessor
@@ -34,6 +35,8 @@ class AMQPMessageProcessorFactory:
             return AMQPPeopleMessageProcessor(tasks_queue, settings)
         if topic == settings.amqp_structures_topic:
             return AMQPStructureMessageProcessor(tasks_queue, settings)
+        if topic == settings.amqp_projects_topic:
+            return AMQPProjectMessageProcessor(tasks_queue, settings)
         if topic == settings.amqp_user_actions_interactive_topic:
             return AMQPUserActionsMessageProcessor(tasks_queue, settings)
         if topic in (settings.amqp_harvesting_events_batch_topic,

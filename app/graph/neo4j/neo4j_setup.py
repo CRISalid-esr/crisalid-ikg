@@ -56,6 +56,7 @@ class Neo4jSetup(Setup[AsyncDriver]):
         await cls._create_organization_unit_uid_constraint(tx)
         await cls._create_organization_unit_generic_type_index(tx)
         await cls._create_organization_unit_national_type_index(tx)
+        await cls._create_project_constraints(tx)
 
         if settings.neo4j_edition == "community":
             return
@@ -541,6 +542,32 @@ class Neo4jSetup(Setup[AsyncDriver]):
             logger.error("Error creating OrganizationUnit national_type index: {}", e)
             raise e
 
+    _PROJECT_UNIQUE_CONSTRAINTS = [
+        ("project_uid_unique", "Project", "p.uid"),
+        ("funding_uid_unique", "Funding", "p.uid"),
+        ("funding_application_uid_unique", "FundingApplication", "p.uid"),
+        ("project_contribution_uid_unique", "ProjectContribution", "p.uid"),
+        ("project_identifier_unique_type_value", "ProjectIdentifier", "(p.type, p.value)"),
+        ("funding_identifier_unique_type_value", "FundingIdentifier", "(p.type, p.value)"),
+    ]
+
+    @classmethod
+    async def _create_project_constraints(cls, tx: AsyncManagedTransaction):
+        """
+        Uniqueness constraints of the project subgraph (projects and their parts,
+        fundings, funding applications, project contributions and their identifiers)
+        """
+        for name, label, properties in cls._PROJECT_UNIQUE_CONSTRAINTS:
+            query = (
+                f"CREATE CONSTRAINT {name} IF NOT EXISTS "
+                f"FOR (p:{label}) REQUIRE {properties} IS UNIQUE"
+            )
+            try:
+                await tx.run(query=query)
+            except DatabaseError as e:
+                logger.error("Error creating {} unique constraint: {}", label, e)
+                raise e
+
     _EMBEDDABLE_TYPES = [
         "organization_long_label",
         "organization_description",
@@ -556,6 +583,8 @@ class Neo4jSetup(Setup[AsyncDriver]):
         "institution_state_name",
         "institution_continent_name",
         "concept_definition",
+        "project_name",
+        "project_description",
     ]
 
     @classmethod

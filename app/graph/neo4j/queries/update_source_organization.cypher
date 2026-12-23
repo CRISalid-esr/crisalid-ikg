@@ -6,7 +6,7 @@ SET s.source = $source,
 WITH s
 OPTIONAL MATCH (s)-[rel:HAS_IDENTIFIER]->(i:SourceOrganizationIdentifier)
 WHERE NOT i.type + ':' + i.value IN $identifier_composite_keys
-DELETE rel, i
+DELETE rel
 WITH s
 FOREACH (identifier IN $identifiers |
   MERGE (i:SourceOrganizationIdentifier {

@@ -306,33 +306,8 @@ class SourceContributorMappingService:
     @staticmethod
     def _elect_authority_organizations_for_affiliation_statements(root_objects,
                                                                   source_organisations):
-        # elect one target per root: either a state (unique match) or the root (0 or multiple
-        # matches)
-        elected_target_uids = []
-        source_org_uids = {so.uid for so in source_organisations}
-        for root in root_objects:
-            candidate_state_uids = set()
-            assert len(root.states) > 0, (
-                "AuthorityOrganizationRoot should have at least one state")
-            # if the root has only one state, elect it directly
-            if len(root.states) == 1:
-                assert root.states[0].uid is not None
-                elected_target_uids.append(root.states[0].uid)
-                continue
-            # root.uid cannot be None here as it has been created or fetched from the db
-            assert root.uid is not None
-            # Add a state if at least one source org uid belongs to that state's tracked uids
-            for state in root.states:
-                if any(so_uid in source_org_uids for so_uid in state.source_organization_uids):
-                    assert state.uid is not None
-                    candidate_state_uids.add(state.uid)
-
-            if len(candidate_state_uids) == 1:
-                elected_target_uids.append(next(iter(candidate_state_uids)))
-            else:
-                # if no state or multiple candidate states, elect the root
-                elected_target_uids.append(root.uid)
-        return elected_target_uids
+        return AuthorityOrganizationService.elect_authority_organizations(
+            root_objects, source_organisations)
 
     async def _map_source_organizations_to_authority_organization_states(self,
                                                                          source_organisations):
