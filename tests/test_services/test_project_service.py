@@ -56,8 +56,10 @@ def fixture_project_signals():
         sig.connect(handler)
         handlers.append((sig, handler))
 
-    async def _literal_handler(_sender, **_kwargs):
-        received.append(("literal_updated", None))
+    async def _literal_handler(sender, **_kwargs):
+        # other services (e.g. authority organization location) also send literal_updated
+        if isinstance(sender, ProjectService):
+            received.append(("literal_updated", None))
     literal_updated.connect(_literal_handler)
     handlers.append((literal_updated, _literal_handler))
     yield received
