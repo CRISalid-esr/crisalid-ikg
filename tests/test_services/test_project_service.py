@@ -6,6 +6,8 @@ from app.graph.neo4j.neo4j_connexion import Neo4jConnexion
 from app.graph.neo4j.neo4j_dao import Neo4jDAO
 from app.models.people import Person
 from app.models.projects.project_event import ProjectsEventMessage, ProjectsEvent
+from app.models.source_organization_identifiers import SourceOrganizationIdentifier
+from app.models.source_organizations import SourceOrganization
 from app.models.source_people import SourcePerson
 from app.services.people.people_service import PeopleService
 from app.services.projects.project_service import ProjectService
@@ -332,6 +334,57 @@ async def test_funder_shared_by_two_projects(project_event_json_data):
     assert await _count(
         "MATCH (:AuthorityOrganization)-[:PROVIDES]->(:Funding {uid: 'oscar:activity:3002'}) "
         "RETURN count(*) AS n") == 1
+
+
+async def test_siret_change_of_organisation_sharing_it_with_a_harvested_one(
+        project_event_json_data):
+    """
+    Given a harvested source organisation holding siret 12345678900011
+    And project 1042 written with Oscar organisation 6412 holding the same siret
+    When a project message gives organisation 6412 siret 98765432100022 instead
+    Then the project is updated, the Oscar source organisation holds only the new siret
+    and the harvested one keeps the old siret
+    """
+    await _dao(SourceOrganization).create(SourceOrganization(
+        source="hal", source_identifier="9001", name="Laboratoire Exemple",
+        identifiers=[SourceOrganizationIdentifier(type="siret", value="12345678900011")]))
+    service = ProjectService()
+    await service.upsert_project(_event(project_event_json_data("created_tides")))
+
+    data = project_event_json_data("created_tides")
+    data["projects_event"]["type"] = "updated"
+    for identifier in _organisation_identifiers(data, "oscar:organization:6412"):
+        if identifier["type"] == "siret":
+            identifier["value"] = "98765432100022"
+    status = await service.upsert_project(_event(data))
+
+    assert status == Neo4jDAO.Status.UPDATED
+    rows = await _run(
+        "MATCH (s:SourceOrganization)-[:HAS_IDENTIFIER]->(i {type: 'siret'}) "
+        "RETURN s.uid AS uid, collect(i.value) AS sirets ORDER BY uid")
+    assert rows == [{"uid": "hal-9001", "sirets": ["12345678900011"]},
+                    {"uid": "oscar-oscar:organization:6412", "sirets": ["98765432100022"]}]
+
+
+def _organisation_identifiers(data: dict, oscar_key: str) -> list[dict]:
+    """Identifier lists of every embedded copy of an organisation in a message"""
+    found = []
+
+    def _walk(node):
+        if isinstance(node, dict):
+            identifiers = node.get("identifiers")
+            if isinstance(identifiers, list) and {"type": "oscar", "value": oscar_key} in [
+                    {"type": i.get("type"), "value": i.get("value")} for i in identifiers]:
+                found.append(identifiers)
+            for value in node.values():
+                _walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                _walk(value)
+
+    _walk(data)
+    assert found
+    return [identifier for identifiers in found for identifier in identifiers]
 
 
 # Re-pointing

@@ -58,6 +58,13 @@ Tests need the test Neo4j instance (see AGENTS.md). Run them with
 - [x] 7.3 Run `pylint --rcfile=.pylintrc app/` and verify there is no E-level issue and the score has not regressed
 - [x] 7.4 Run `openspec validate oscar-projects-consumer --strict` and verify the change is valid
 
+## 8. Review fixes
+
+- [x] 8.1 Add source organisation DAO tests: two source organisations share a `siret`; changing it on one succeeds, that one holds only the new `siret` and the other keeps the old one; same setup with the identifier removed without a replacement; verify both fail before the fix with a Neo4j constraint error
+- [x] 8.2 Add a project service test: a project message changes the `siret` of an Oscar organisation that shares the old one with a harvested organisation; verify `upsert_project` succeeds and fails before the fix
+- [x] 8.3 In `update_source_organization.cypher`, delete only the `HAS_IDENTIFIER` relationship of dropped identifiers; verify the tests of 8.1 and 8.2 pass
+- [x] 8.4 Run `APP_ENV=TEST pytest`, `pylint --rcfile=.pylintrc app/` and `openspec validate oscar-projects-consumer --strict`; verify the suite passes, the score has not regressed and the change is valid
+
 ## Workflow follow-up
 
 - Declare the queue and its dead-letter queue in crisalid-deployment (`docker/crisalid-bus/definitions.sample.json`, message catalog): a later change.

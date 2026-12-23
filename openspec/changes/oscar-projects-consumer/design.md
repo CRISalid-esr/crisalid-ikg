@@ -257,6 +257,12 @@ same agent is often embedded several times (contributor and requester).
   identifiers of the message.
 - `create_or_update_source_organization`, `get_cluster`, then
   `get_or_create_authority_organization`.
+- `SourceOrganizationIdentifier` nodes are merged on (type, value) and shared
+  between source organisations. When an update drops an identifier, only the
+  `HAS_IDENTIFIER` relationship is removed, as for source persons. Deleting the
+  node would fail while another source organisation uses it, and the message
+  would be requeued forever. An unused identifier node is kept and reused by
+  the next MERGE.
 - The agent is elected with the rule already used for affiliation statements:
   the only state of the root; otherwise the state holding this source
   organisation; otherwise the root. That rule is moved from

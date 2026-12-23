@@ -35,7 +35,9 @@ other identifiers SHALL NOT be used to resolve it.
 An embedded organisation without a `local` identifier SHALL be recorded as a
 source organisation of source `oscar`, identified by its `oscar` key, and
 resolved to an authority organisation by the same consolidation as
-organisations harvested from bibliographic sources.
+organisations harvested from bibliographic sources. Updating that source
+organisation SHALL NOT remove identifiers from other source organisations
+that share them.
 
 #### Scenario: Funder unknown to the graph
 - **GIVEN** no organisation named `Fondation Exemple` in the graph
@@ -51,6 +53,12 @@ organisations harvested from bibliographic sources.
 - **GIVEN** organisation `oscar:organization:6415` already resolved for a first project
 - **WHEN** it is resolved for a second project
 - **THEN** it resolves to the same authority organisation and no new source organisation is created
+
+#### Scenario: Identifier changed while shared with another source organisation
+- **GIVEN** Oscar organisation `oscar:organization:6415` recorded with `siret` = `12345678900011`
+- **AND** a source organisation of another source also holding `siret` = `12345678900011`
+- **WHEN** a project message embeds `oscar:organization:6415` with `siret` = `98765432100022` instead
+- **THEN** the project is written, the Oscar source organisation holds only `siret` = `98765432100022`, and the other source organisation still holds `siret` = `12345678900011`
 
 ### Requirement: Organisation identifier types `vat` and `duns`
 Identifiers of types `vat` and `duns` SHALL be kept on the source

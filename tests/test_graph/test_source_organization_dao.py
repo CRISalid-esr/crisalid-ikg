@@ -141,3 +141,58 @@ async def test_create_source_organization_cluster_returns_orgs_with_identifiers(
 def _get_source_organization_dao() -> SourceOrganizationDAO:
     factory = AbstractDAOFactory().get_dao_factory(get_app_settings().graph_db)
     return factory.get_dao(SourceOrganization)
+
+
+async def _two_source_organizations_sharing_a_siret() -> tuple[SourceOrganization,
+                                                               SourceOrganization]:
+    dao = _get_source_organization_dao()
+    first = SourceOrganization(source="hal", source_identifier="9001",
+                               name="Laboratoire Exemple",
+                               identifiers=[SourceOrganizationIdentifier(
+                                   type="siret", value="12345678900011")])
+    second = SourceOrganization(source="scanr", source_identifier="org-9002",
+                                name="Laboratoire Exemple",
+                                identifiers=[SourceOrganizationIdentifier(
+                                    type="siret", value="12345678900011")])
+    await dao.create(first)
+    await dao.create(second)
+    return first, second
+
+
+def _identifier_pairs(source_organization: SourceOrganization) -> set[tuple[str, str]]:
+    return {(str(getattr(i.type, "value", i.type)), i.value)
+            for i in source_organization.identifiers}
+
+
+async def test_update_replaces_identifier_shared_with_another_source_organization():
+    """
+    Given two source organisations sharing a siret
+    When the siret of the first one is changed
+    Then the update succeeds, the first one holds only the new siret
+    and the second one keeps the old one
+    """
+    dao = _get_source_organization_dao()
+    first, second = await _two_source_organizations_sharing_a_siret()
+    first.identifiers = [SourceOrganizationIdentifier(type="siret", value="98765432100022")]
+
+    await dao.update(first)
+
+    assert _identifier_pairs(await dao.get_by_uid(first.uid)) == {("siret", "98765432100022")}
+    assert _identifier_pairs(await dao.get_by_uid(second.uid)) == {("siret", "12345678900011")}
+
+
+async def test_update_removes_identifier_shared_with_another_source_organization():
+    """
+    Given two source organisations sharing a siret
+    When the siret of the first one is removed without a replacement
+    Then the update succeeds, the first one holds no identifier
+    and the second one keeps the siret
+    """
+    dao = _get_source_organization_dao()
+    first, second = await _two_source_organizations_sharing_a_siret()
+    first.identifiers = []
+
+    await dao.update(first)
+
+    assert _identifier_pairs(await dao.get_by_uid(first.uid)) == set()
+    assert _identifier_pairs(await dao.get_by_uid(second.uid)) == {("siret", "12345678900011")}
