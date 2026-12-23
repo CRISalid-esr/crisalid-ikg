@@ -71,6 +71,6 @@ Tests need the test Neo4j instance (see AGENTS.md). Run them with
 
 ## Workflow follow-up
 
-- Declare the queue and its dead-letter queue in crisalid-deployment (`docker/crisalid-bus/definitions.sample.json`, message catalog): a later change.
-- Update `docs/intents/oscar-projects-consumer.md` where the proposal departs from it (`internal_description` is not filtered by IKG).
+- Done: queue and dead-letter queue declared in crisalid-deployment, branch `ikg-projects-queue` (`docker/crisalid-bus/definitions.sample.json`, message catalog, projects documentation page).
+- Done: `docs/intents/oscar-projects-consumer.md` notes where the proposal departs from it (`internal_description` is not filtered by IKG).
 - Archive the change once reviewed and merged.

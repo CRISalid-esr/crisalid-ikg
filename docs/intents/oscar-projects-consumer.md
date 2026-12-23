@@ -99,6 +99,9 @@ runs. Persons and organisations are embedded as source entities.
 - Never duplicate an existing person or research structure: embedded agents
   are matched by identifier first.
 - `internal_description` must never be exposed by public-facing outputs.
+  *Revised in the proposal:* IKG stores all three descriptions without
+  filtering, the kind being on the `HAS_DESCRIPTION` edge; applications that
+  expose the graph apply their own access control.
 - All examples and fixtures are synthetic (reuse the CDB examples).
 
 ## Known gaps in IKG today
@@ -192,6 +195,9 @@ runs. Persons and organisations are embedded as source entities.
    like `erc` for now?
 7. **Descriptions.** Graph attributes and indexing (embeddings?) for the three
    descriptions; how is `internal_description` protected downstream?
+   *Answered in the proposal:* one `TextLiteral` per text, embeddable, with
+   the kind as a `type` property of the edge; IKG does not filter
+   `internal_description`, client applications do.
 8. **Funding identity across projects.** One funding belongs to one project in
    COA; is a shared `Funding` node ever needed?
 9. **Downstream events.** Do SoVisu+ or other consumers need project events on
