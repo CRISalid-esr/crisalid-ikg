@@ -64,6 +64,10 @@ Tests need the test Neo4j instance (see AGENTS.md). Run them with
 - [x] 8.2 Add a project service test: a project message changes the `siret` of an Oscar organisation that shares the old one with a harvested organisation; verify `upsert_project` succeeds and fails before the fix
 - [x] 8.3 In `update_source_organization.cypher`, delete only the `HAS_IDENTIFIER` relationship of dropped identifiers; verify the tests of 8.1 and 8.2 pass
 - [x] 8.4 Run `APP_ENV=TEST pytest`, `pylint --rcfile=.pylintrc app/` and `openspec validate oscar-projects-consumer --strict`; verify the suite passes, the score has not regressed and the change is valid
+- [x] 8.5 Add AMQP interface tests: with the inner queue at the threshold, `listen` receives a message on the projects topic, then on the structures topic; verify one worker remains and the message is queued, and that both tests fail before the fix because a second worker is attached
+- [x] 8.6 Add an AMQP interface test on the people topic; verify a worker is still added at the threshold
+- [x] 8.7 Remember the topics attached with `parallelism=False` in `AMQPInterface` and never attach an extra worker to them in `listen`; verify the tests of 8.5 and 8.6 pass
+- [x] 8.8 Run `APP_ENV=TEST pytest`, `pylint --rcfile=.pylintrc app/` and `openspec validate oscar-projects-consumer --strict`; verify the suite passes, the score has not regressed and the change is valid
 
 ## Workflow follow-up
 

@@ -98,6 +98,12 @@ ProjectDAO  -> Cypher in app/graph/neo4j/queries
   the creation of its authority state.
   *Alternative:* parallel workers with a lock per organisation. Rejected: a
   few hundred messages per run do not need it.
+- `listen` adds a worker to a topic whose inner queue reaches
+  `amqp_prefetch_count - 2`. Topics attached with `parallelism=False` are
+  remembered and excluded from that addition: their messages wait in the inner
+  queue, which the AMQP prefetch already bounds. Parallel topics keep the
+  dynamic addition. This also fixes the structures topic, which relies on the
+  same single worker so that a child is processed after its parents.
 
 ### D3. Message models
 

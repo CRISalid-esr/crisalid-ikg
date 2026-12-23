@@ -12,7 +12,8 @@ safe handling of repeated or out-of-order messages.
 The system SHALL consume `projects_event` messages published on the
 `directory` exchange with routing key `event.projects.project.*.batch`, from a
 dedicated queue that has a dead-letter queue. Messages SHALL be processed one
-at a time, in the order they are delivered.
+at a time, in the order they are delivered, by a single worker, even when
+messages arrive faster than they are processed.
 
 #### Scenario: Created project message
 - **WHEN** a message with routing key `event.projects.project.created.batch` is published on the `directory` exchange
@@ -22,6 +23,11 @@ at a time, in the order they are delivered.
 - **GIVEN** two messages whose fundings name the same organisation, unknown to the graph
 - **WHEN** both messages are delivered
 - **THEN** the second is processed after the first has finished, and the organisation exists once in the graph
+
+#### Scenario: Messages arriving faster than they are processed
+- **GIVEN** the projects worker busy and enough project messages waiting to reach the threshold at which parallel topics get an extra worker
+- **WHEN** another project message is delivered
+- **THEN** it waits in the queue, no second worker is started, and it is processed after the messages delivered before it
 
 ### Requirement: Message validation
 The system SHALL validate each message against the `projects_event` contract,
