@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock
 
 from app.amqp.amqp_interface import AMQPInterface
@@ -75,3 +76,23 @@ async def test_projects_queue_is_bound_with_single_worker(
         for topic_workers in workers.values():
             for worker in topic_workers:
                 worker.cancel()
+
+
+async def test_app_listens_to_every_bound_topic(test_app, monkeypatch):
+    """
+    When the app opens its RabbitMQ connexion
+    Then a listener is started for every topic whose queue the interface binds,
+    projects included
+    :param test_app:
+    :param monkeypatch:
+    :return:
+    """
+    settings = get_app_settings()
+    listen = AsyncMock()
+    monkeypatch.setattr(test_app.amqp_interface, "connect", AsyncMock())
+    monkeypatch.setattr(test_app.amqp_interface, "listen", listen)
+    await test_app.open_rabbitmq_connexion()
+    await asyncio.sleep(0)
+    listened_topics = {call.args[0] for call in listen.call_args_list}
+    assert settings.amqp_projects_topic in listened_topics
+    assert listened_topics == set(test_app.amqp_interface.keys)

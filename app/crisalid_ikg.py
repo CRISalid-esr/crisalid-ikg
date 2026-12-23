@@ -187,6 +187,8 @@ class CrisalidIKG(FastAPI):  # pylint: disable=too-many-instance-attributes
                     name="amqp_publications_interactive_listener")
                 asyncio.create_task(self.amqp_interface.listen(settings.amqp_structures_topic),
                                     name="amqp_structures_listener")
+                asyncio.create_task(self.amqp_interface.listen(settings.amqp_projects_topic),
+                                    name="amqp_projects_listener")
                 asyncio.create_task(
                     self.amqp_interface.listen(settings.amqp_user_actions_interactive_topic),
                     name="amqp_user_actions_listener")
