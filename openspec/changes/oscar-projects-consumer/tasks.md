@@ -69,6 +69,19 @@ Tests need the test Neo4j instance (see AGENTS.md). Run them with
 - [x] 8.7 Remember the topics attached with `parallelism=False` in `AMQPInterface` and never attach an extra worker to them in `listen`; verify the tests of 8.5 and 8.6 pass
 - [x] 8.8 Run `APP_ENV=TEST pytest`, `pylint --rcfile=.pylintrc app/` and `openspec validate oscar-projects-consumer --strict`; verify the suite passes, the score has not regressed and the change is valid
 
+## 9. Project links on re-link and merge
+
+Supersedes the "removed with it" behaviour checked by task 5.7.
+
+- [x] 9.1 Add re-link tests: an external person recorded by a HAL and an Oscar source person — linking the Oscar one keeps the person and its document contribution and moves its project links; linking the HAL one leaves its project links; verify they fail before the fix
+- [x] 9.2 Add a test with an external person recorded only by Oscar contributing to projects A and B: re-linking while processing A keeps B's contribution on the new person, and B sent again returns UNCHANGED with the contribution still there; verify it fails before the fix
+- [x] 9.3 Add re-link tests: `IS_REQUESTER_IN` moves with its `position` and without duplicate when the new person already has it; several source people of the same old person linked in one call; a missing new person deletes nothing; verify those covering the bugs fail before the fix
+- [x] 9.4 Add a `merge_people` test: `IS_REQUESTER_IN` moves with its `position`, without duplicates; verify it fails before the fix
+- [x] 9.5 Rename and update `test_unlink_last_source_person_removes_contributions`: the project contribution moves to the new person and the document contribution is still removed
+- [x] 9.6 Rewrite `unlink_source_people_from_person.cypher` with the rules of design D8, in the `link_to_person` transaction; verify the tests of 9.1, 9.2, 9.3 and 9.5 pass
+- [x] 9.7 Move `IS_REQUESTER_IN` in `merge_external_people.cypher`; verify the test of 9.4 passes
+- [x] 9.8 Run `tests/test_services/test_contribution_person_consistency.py`, `APP_ENV=TEST pytest`, `pylint --rcfile=.pylintrc app/` and `openspec validate oscar-projects-consumer --strict`; verify all pass and the score has not regressed
+
 ## Workflow follow-up
 
 - Done: queue and dead-letter queue declared in crisalid-deployment, branch `ikg-projects-queue` (`docker/crisalid-bus/definitions.sample.json`, message catalog, projects documentation page).

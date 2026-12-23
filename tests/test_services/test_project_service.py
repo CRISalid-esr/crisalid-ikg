@@ -455,30 +455,224 @@ async def test_merge_external_people_keeps_both_contributions(project_event_json
         "MATCH (:ProjectContribution)-[:HAS_TARGET]->(:WorkPackage) RETURN count(*) AS n") == 1
 
 
-async def test_unlink_last_source_person_removes_contributions(project_event_json_data):
+# Project links follow the person on re-link and merge
+
+OSCAR_FERRANDI = "oscar-oscar:person:9412"
+HAL_FERRANDI = "hal-lferrandi"
+WORK_PACKAGE_CONTRIBUTION = "oscar:workpackageperson:77"
+TIDES_CONTRIBUTION = "oscar:participation:1042:9412:principal_investigator"
+TIDES_APPLICATION = "oscar:activity:2087:application"
+
+
+async def _internal_person(local: str, **identifiers: str) -> str:
+    """Create a directory person with a login and optional other identifiers"""
+    ids = [{"type": "local", "value": local}] + [
+        {"type": key, "value": value} for key, value in identifiers.items()]
+    await PeopleService().create_person(Person(display_name="Luca Ferrandi", identifiers=ids))
+    return (await _run(
+        "MATCH (p:Person {external: false})-[:HAS_IDENTIFIER]->({type: 'local', value: $local}) "
+        "RETURN p.uid AS uid", local=local))[0]["uid"]
+
+
+async def _also_recorded_by_hal(person_uid: str) -> None:
+    """Give a person a second source person, from HAL"""
+    await _dao(SourcePerson).create(SourcePerson(
+        source="hal", source_identifier="lferrandi", name="Luca Ferrandi"))
+    await _dao(SourcePerson).link_to_person([HAL_FERRANDI], person_uid)
+
+
+async def _contributors(contribution_uid: str) -> list[str]:
+    rows = await _run(
+        "MATCH (p:Person)-[:HAS_CONTRIBUTION]->(:ProjectContribution {uid: $uid}) "
+        "RETURN p.uid AS uid", uid=contribution_uid)
+    return [row["uid"] for row in rows]
+
+
+async def _requester_positions(person_uid: str) -> list[str]:
+    rows = await _run(
+        "MATCH (:Person {uid: $uid})-[r:IS_REQUESTER_IN]->(:FundingApplication {uid: $app}) "
+        "RETURN r.position AS position", uid=person_uid, app=TIDES_APPLICATION)
+    return [row["position"] for row in rows]
+
+
+async def _document_contributions(person_uid: str) -> int:
+    return await _count(
+        "MATCH (:Person {uid: $uid})-[:HAS_CONTRIBUTION]->(c:Contribution) "
+        "WHERE NOT c:ProjectContribution RETURN count(c) AS n", uid=person_uid)
+
+
+async def test_relink_oscar_source_person_moves_project_links(project_event_json_data):
+    """
+    Given an external person recorded by a HAL and an Oscar source person,
+    with a document and a project contribution
+    When the Oscar source person is linked to another person
+    Then the project contribution starts from the new person, and the external person
+    is kept with its document contribution
+    """
+    external_uid = await _external_person_with_two_contributions(project_event_json_data)
+    await _also_recorded_by_hal(external_uid)
+    internal_uid = await _internal_person("lferrandi")
+
+    await _dao(SourcePerson).link_to_person([OSCAR_FERRANDI], internal_uid)
+
+    assert await _contributors(WORK_PACKAGE_CONTRIBUTION) == [internal_uid]
+    assert await _count("MATCH (p:Person {uid: $uid}) RETURN count(p) AS n",
+                        uid=external_uid) == 1
+    assert await _document_contributions(external_uid) == 1
+
+
+async def test_relink_hal_source_person_keeps_project_links(project_event_json_data):
+    """
+    Given an external person recorded by a HAL and an Oscar source person,
+    with a document and a project contribution
+    When the HAL source person is linked to another person
+    Then the external person keeps its project contribution
+    """
+    external_uid = await _external_person_with_two_contributions(project_event_json_data)
+    await _also_recorded_by_hal(external_uid)
+    internal_uid = await _internal_person("lferrandi")
+
+    await _dao(SourcePerson).link_to_person([HAL_FERRANDI], internal_uid)
+
+    assert await _contributors(WORK_PACKAGE_CONTRIBUTION) == [external_uid]
+
+
+async def test_relink_keeps_contribution_to_project_not_processed(
+        project_event_json_data, persisted_project_person_ckervella,
+        persisted_project_research_unit_lariv):  # pylint: disable=unused-argument
+    """
+    Given an external person recorded only by Oscar, contributing to projects A and B
+    When its source person is linked to a directory person while project A is processed
+    Then the contribution to project B starts from the directory person,
+    and project B sent again is unchanged and keeps that contribution
+    """
+    service = ProjectService()
+    await service.upsert_project(_event(project_event_json_data("updated_work_packages")))
+    await service.upsert_project(_event(project_event_json_data("created_tides")))
+    internal_uid = await _internal_person("lferrandi", orcid="0000-0002-1825-0097")
+
+    data = project_event_json_data("updated_work_packages")
+    contributor = data["projects_event"]["data"]["parts"][0]["contributions"][0]["contributor"]
+    contributor["identifiers"].append({"type": "orcid", "value": "0000-0002-1825-0097"})
+    await service.upsert_project(_event(data))
+    assert await _contributors(WORK_PACKAGE_CONTRIBUTION) == [internal_uid]
+
+    assert await _contributors(TIDES_CONTRIBUTION) == [internal_uid]
+    status = await service.upsert_project(_event(project_event_json_data("created_tides")))
+    assert status == Neo4jDAO.Status.UNCHANGED
+    assert await _contributors(TIDES_CONTRIBUTION) == [internal_uid]
+
+
+async def _tides_with_external_requester(project_event_json_data) -> str:
+    """Write created_tides; return the external person resolved for oscar:person:9412"""
+    await ProjectService().upsert_project(_event(project_event_json_data("created_tides")))
+    return (await _run(
+        "MATCH (p:Person {external: true})-[:RECORDED_BY]->(:SourcePerson {uid: $sp}) "
+        "RETURN p.uid AS uid", sp=OSCAR_FERRANDI))[0]["uid"]
+
+
+async def _add_requester_link(person_uid: str, position: str) -> None:
+    await _run(
+        "MATCH (p:Person {uid: $uid}), (a:FundingApplication {uid: $app}) "
+        "CREATE (p)-[:IS_REQUESTER_IN {position: $position}]->(a)",
+        uid=person_uid, app=TIDES_APPLICATION, position=position)
+
+
+@pytest.mark.parametrize("already_requester", [False, True])
+async def test_relink_moves_requester_link(project_event_json_data, already_requester):
+    """
+    Given an external person recorded only by Oscar, principal investigator requester
+    of an application
+    When its source person is linked to another person, already requester of that
+    application with the same position or not
+    Then the new person is requester of the application once, as principal investigator
+    """
+    external_uid = await _tides_with_external_requester(project_event_json_data)
+    internal_uid = await _internal_person("lferrandi")
+    if already_requester:
+        await _add_requester_link(internal_uid, "principal_investigator")
+
+    await _dao(SourcePerson).link_to_person([OSCAR_FERRANDI], internal_uid)
+
+    assert await _requester_positions(internal_uid) == ["principal_investigator"]
+    assert await _count("MATCH (p:Person {uid: $uid}) RETURN count(p) AS n",
+                        uid=external_uid) == 0
+
+
+async def test_relink_several_source_people_of_the_same_person(project_event_json_data):
+    """
+    Given an external person recorded by a HAL and an Oscar source person,
+    with a document and a project contribution
+    When both source people are linked to another person in one call
+    Then the project contribution starts from the new person, and the external person
+    is removed with its document contribution
+    """
+    external_uid = await _external_person_with_two_contributions(project_event_json_data)
+    await _also_recorded_by_hal(external_uid)
+    internal_uid = await _internal_person("lferrandi")
+
+    await _dao(SourcePerson).link_to_person([OSCAR_FERRANDI, HAL_FERRANDI], internal_uid)
+
+    assert await _contributors(WORK_PACKAGE_CONTRIBUTION) == [internal_uid]
+    assert await _count("MATCH (p:Person {uid: $uid}) RETURN count(p) AS n",
+                        uid=external_uid) == 0
+    assert await _count("MATCH (c:Contribution) WHERE NOT c:ProjectContribution "
+                        "RETURN count(c) AS n") == 0
+
+
+async def test_relink_to_missing_person_deletes_nothing(project_event_json_data):
+    """
+    Given an external person recorded only by Oscar, with a document and a project contribution
+    When its source person is linked to a person uid that does not exist
+    Then nothing is deleted or moved
+    """
+    external_uid = await _external_person_with_two_contributions(project_event_json_data)
+
+    await _dao(SourcePerson).link_to_person([OSCAR_FERRANDI], "missing-person")
+
+    assert await _contributors(WORK_PACKAGE_CONTRIBUTION) == [external_uid]
+    assert await _document_contributions(external_uid) == 1
+    assert await _count(
+        "MATCH (:Person {uid: $uid})-[:RECORDED_BY]->(:SourcePerson {uid: $sp}) "
+        "RETURN count(*) AS n", uid=external_uid, sp=OSCAR_FERRANDI) == 1
+
+
+@pytest.mark.parametrize("already_requester", [False, True])
+async def test_merge_external_people_moves_requester_link(project_event_json_data,
+                                                          already_requester):
+    """
+    Given an external person, principal investigator requester of an application
+    When it is merged into another external person, already requester of that application
+    with the same position or not
+    Then the surviving person is requester of the application once, as principal investigator
+    """
+    merged_uid = await _tides_with_external_requester(project_event_json_data)
+    await _dao(Person).create(Person(uid="hal-ferrandi", display_name="L. Ferrandi",
+                                     external=True))
+    if already_requester:
+        await _add_requester_link("hal-ferrandi", "principal_investigator")
+
+    await _dao(Person).merge_people("hal-ferrandi", merged_uid)
+
+    assert await _requester_positions("hal-ferrandi") == ["principal_investigator"]
+
+
+async def test_unlink_last_source_person_moves_project_contribution(project_event_json_data):
     """
     Given an external person recorded only by the oscar source person, with a document and a
     project contribution
     When that source person is linked to another person
-    Then the external person is removed with both contributions, as the design describes;
-    the next project message recreates the project contribution on the new person
+    Then the external person is removed with its document contribution, and the project
+    contribution starts from the new person without a new project message
     """
     external_uid = await _external_person_with_two_contributions(project_event_json_data)
-    await PeopleService().create_person(Person(
-        display_name="Luca Ferrandi", identifiers=[{"type": "local", "value": "lferrandi"}]))
-    internal_uid = (await _run(
-        "MATCH (p:Person {external: false}) RETURN p.uid AS uid"))[0]["uid"]
-    await _dao(SourcePerson).link_to_person(["oscar-oscar:person:9412"], internal_uid)
+    internal_uid = await _internal_person("lferrandi")
+
+    await _dao(SourcePerson).link_to_person([OSCAR_FERRANDI], internal_uid)
 
     assert await _count("MATCH (p:Person {uid: $uid}) RETURN count(p) AS n",
                         uid=external_uid) == 0
-    assert await _count("MATCH (c:Contribution) RETURN count(c) AS n") == 0
+    assert await _count("MATCH (c:Contribution) WHERE NOT c:ProjectContribution "
+                        "RETURN count(c) AS n") == 0
     assert await _count("MATCH (d:Document {uid: 'doc-test-1'}) RETURN count(d) AS n") == 1
-
-    data = project_event_json_data("updated_work_packages")
-    data["projects_event"]["data"]["names"][0]["value"] = "Renamed"
-    await ProjectService().upsert_project(_event(data))
-    rows = await _run(
-        "MATCH (p:Person)-[:HAS_CONTRIBUTION]->(:ProjectContribution "
-        "{uid: 'oscar:workpackageperson:77'}) RETURN p.uid AS uid")
-    assert rows == [{"uid": internal_uid}]
+    assert await _contributors(WORK_PACKAGE_CONTRIBUTION) == [internal_uid]

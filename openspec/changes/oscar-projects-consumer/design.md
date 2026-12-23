@@ -298,6 +298,23 @@ same agent is often embedded several times (contributor and requester).
   2. the person already recorded by this source person;
   3. a new external person, built as for unknown co-authors.
 - Link the source person to the result with `SourcePersonDAO.link_to_person`.
+  In the same transaction, for each distinct old external person losing a
+  source person (all `RECORDED_BY` edges concerned are removed first):
+  - no `oscar` source person left → its project links (`HAS_CONTRIBUTION` to
+    a `ProjectContribution`, `IS_REQUESTER_IN` with its `position`) move to
+    the new person, without duplicates; the contribution and application
+    nodes are kept. Project links only come from Oscar source people;
+  - an `oscar` source person left → its project links stay;
+  - any source person left → it is kept with its document contributions;
+  - none left → it is deleted with its remaining document contributions,
+    never a `ProjectContribution`.
+  Internal persons are never deleted or stripped. If the new person does not
+  exist, nothing is unlinked, moved or deleted.
+- `merge_people` (`merge_external_people.cypher`) also moves the
+  `IS_REQUESTER_IN` edges of the merged person, with their `position` and
+  without duplicates.
+- The message hash is not cleared on these moves: the edges are moved, so
+  projects not being processed stay correct.
 - No matching by name.
 - `HarvestingSource` gains `oscar`; `PersonIdentifierType` gains `oscar`.
 
@@ -347,11 +364,13 @@ same agent is often embedded several times (contributor and requester).
 - **`vat` and `duns` enter state matching** → an existing state can gain these
   identifiers, and two states could be judged incompatible on them. Low risk:
   no other source provides them today.
-- **External person losing its last source person** → the existing cleanup
-  deletes it with all its contributions, project ones included. This only
-  happens when the Oscar source person is linked to another person, and the
-  project message recreates the contribution on that person. Covered by the
-  regression test.
+- **External person losing a source person** → its project links move to the
+  new person when no Oscar source person is left, so projects whose message
+  is skipped by the hash stay correct; the person is deleted, with its
+  document contributions, only when no source person at all is left. This
+  also changes publication harvesting: an external person still recorded by
+  another source person is no longer deleted. Covered by the tests of
+  section 9.
 - **Project ordering against people and structures** → a project can arrive
   before the agents it references. The skip-and-retry rule absorbs it, at the
   cost of one run of delay.

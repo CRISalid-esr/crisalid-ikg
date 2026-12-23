@@ -133,6 +133,9 @@ class SourcePersonDAO(Neo4jDAO):
         """
         Clear existing RECORDED_BY relationships for the given SourcePerson UIDs
         and create new RECORDED_BY relationships with the specified Person.
+        An external person left without Oscar source person passes its project links
+        to that Person; one left without any source person is deleted with its
+        document contributions. Nothing changes if the Person does not exist.
 
         :param source_person_uids: List of SourcePerson UIDs.
         :param person_uid: UID of the Person to link with RECORDED_BY relationships.

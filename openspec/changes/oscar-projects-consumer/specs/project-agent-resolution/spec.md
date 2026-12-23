@@ -152,3 +152,42 @@ graph agent each time.
 - **GIVEN** person `oscar:person:9412` embedded as a project contributor and as a requester of an application
 - **WHEN** the message is processed
 - **THEN** the contribution and the `IS_REQUESTER_IN` relationship start from the same person node
+
+### Requirement: Project links follow the person
+The project links of a person, its contributions to projects and its
+`IS_REQUESTER_IN` relationships to funding applications, SHALL follow it when
+an Oscar source person is linked to another person, or when two external
+people are merged. The links SHALL be moved with their `position`, without
+duplicates, and project contributions and funding applications SHALL NOT be
+deleted. An external person still recorded by a source person SHALL be kept
+with its document contributions.
+
+#### Scenario: Oscar source person linked to another person
+- **GIVEN** external person `Luca Ferrandi` recorded by a HAL source person and by Oscar source person `oscar:person:9412`, with a document contribution and a project contribution
+- **WHEN** `oscar:person:9412` is linked to another person
+- **THEN** the project contribution starts from the new person, and `Luca Ferrandi` is kept with its document contribution
+
+#### Scenario: Other source person linked to another person
+- **GIVEN** the same external person
+- **WHEN** the HAL source person is linked to another person
+- **THEN** `Luca Ferrandi` keeps its project contribution
+
+#### Scenario: Contribution to a project not being processed
+- **GIVEN** external person `Luca Ferrandi` recorded only by `oscar:person:9412`, contributing to projects A and B
+- **WHEN** the source person is linked to another person while project A is processed
+- **THEN** the contribution to project B starts from the new person, and sending the same message for project B again changes nothing and keeps that contribution
+
+#### Scenario: Requester link moved
+- **GIVEN** external person `Luca Ferrandi` recorded only by `oscar:person:9412`, requester of an application with position `principal_investigator`
+- **WHEN** the source person is linked to a person already requester of that application with the same position
+- **THEN** the new person has exactly one `IS_REQUESTER_IN` relationship to it, with position `principal_investigator`
+
+#### Scenario: New person missing
+- **GIVEN** external person `Luca Ferrandi` recorded only by `oscar:person:9412`
+- **WHEN** the source person is linked to a person uid that does not exist
+- **THEN** nothing is deleted or moved
+
+#### Scenario: External people merged
+- **GIVEN** two external people, the merged one requester of an application with position `principal_investigator`
+- **WHEN** they are merged
+- **THEN** the surviving person is requester of that application with position `principal_investigator`, once
