@@ -21,7 +21,7 @@ from app.models.source_organizations import SourceOrganization
 from app.models.structured_physical_address import StructuredPhysicalAddress
 
 
-class AuthorityOrganizationDAO(Neo4jDAO):
+class AuthorityOrganizationDAO(Neo4jDAO):  # pylint: disable=too-many-public-methods
     """
     DAO for AuthorityOrganization entities (states or roots)
     """
@@ -82,6 +82,10 @@ class AuthorityOrganizationDAO(Neo4jDAO):
         :param state:
         :return:
         """
+        if not state.identifiers and not state.normalized_name:
+            # its signature would be shared by every state without identifiers nor name
+            raise ValueError(
+                "AuthorityOrganizationState without identifiers requires a normalized name")
         # will be applied only in case of new state creation
         state.random_uid()
         new_state_uid = None
@@ -126,7 +130,7 @@ class AuthorityOrganizationDAO(Neo4jDAO):
 
         # if 2 states were created in parallel with same identifiers (race condition), this will
         # ensure the state is reused rather than duplicated
-        identifier_signature = cls.compute_identifier_signature(state.identifiers)
+        identifier_signature = cls.compute_signature(state)
 
         state_from_graph = await tx.run(
             load_query("create_authority_organization_state"),
@@ -173,7 +177,7 @@ class AuthorityOrganizationDAO(Neo4jDAO):
         if not await exists_result.single():
             raise NotFoundError(f"AuthorityOrganization with uid {state.uid} does not exist")
 
-        identifier_signature = cls.compute_identifier_signature(state.identifiers)
+        identifier_signature = cls.compute_signature(state)
         await tx.run(
             load_query("update_authority_organization_properties"),
             uid=state.uid,
@@ -473,9 +477,126 @@ class AuthorityOrganizationDAO(Neo4jDAO):
         )
 
 
+    # prefix of the signature given to a shared state when it is set aside by the repair
+    SET_ASIDE_SIGNATURE_PREFIX = "obsolete:"
+    # outgoing relations owned by a state, deleted with it
+    OWNED_RELATION_TYPES = ["HAS_NAME", "HAS_IDENTIFIER", "HAS_ADDRESS", "HAS_POS"]
+
+    @handle_database_errors
+    async def find_shared_authority_organization_states(self) -> list[dict]:
+        """
+        Find the states shared by organisations without identifiers: the state keyed by the
+        signature of an empty identifier set, and the states set aside by an earlier repair.
+        :return: list of dicts with uid, normalized_name, display_names and set_aside
+        """
+        return await self._read_records(
+            "find_shared_authority_organization_states",
+            empty_signature=self.compute_identifier_signature([]),
+            set_aside_prefix=self.SET_ASIDE_SIGNATURE_PREFIX,
+        )
+
+    @handle_database_errors
+    async def set_authority_organization_state_aside(self, uid: str) -> None:
+        """
+        Make a state impossible to match by later resolutions: remove its normalized name
+        and give it a unique signature that no state can compute.
+        :param uid: uid of the state
+        """
+        await self._write_records(
+            "set_authority_organization_state_aside",
+            uid=uid,
+            set_aside_prefix=self.SET_ASIDE_SIGNATURE_PREFIX,
+        )
+
+    @handle_database_errors
+    async def get_documents_affiliated_to_authority_organization(
+            self, uid: str) -> tuple[int, list[str]]:
+        """
+        Get the documents having a contribution affiliated to an authority organization.
+        :param uid: uid of the authority organization
+        :return: number of affiliated contributions, uids of their documents
+        """
+        records = await self._read_records(
+            "get_documents_affiliated_to_authority_organization", uid=uid)
+        record = records[0] if records else {}
+        return record.get("contribution_count") or 0, record.get("document_uids") or []
+
+    @handle_database_errors
+    async def count_authority_organization_foreign_relations(self, uid: str) -> dict[str, int]:
+        """
+        Count the relations of an authority organization, in both directions, other than the
+        ones it owns (names, identifiers, addresses, places), by relation type.
+        :param uid: uid of the authority organization
+        :return: relation type -> count
+        """
+        records = await self._read_records(
+            "count_authority_organization_foreign_relations", uid=uid,
+            owned_relation_types=self.OWNED_RELATION_TYPES)
+        return {r["type"]: r["count"] for r in records}
+
+    @handle_database_errors
+    async def delete_authority_organization_affiliation_statements(self, uid: str) -> int:
+        """
+        Delete the affiliation statements of contributions pointing to an authority organization.
+        :param uid: uid of the authority organization
+        :return: number of deleted affiliation statements
+        """
+        records = await self._write_records(
+            "delete_authority_organization_affiliation_statements", uid=uid)
+        return records[0]["deleted"] if records else 0
+
+    @handle_database_errors
+    async def delete_unreferenced_authority_organization_state(self, uid: str) -> bool:
+        """
+        Delete a state, with the relations it owns, if it has no other relation.
+        :param uid: uid of the state
+        :return: True if the state was deleted
+        """
+        records = await self._write_records(
+            "delete_unreferenced_authority_organization_state", uid=uid,
+            owned_relation_types=self.OWNED_RELATION_TYPES)
+        return bool(records and records[0]["deleted"])
+
+    @staticmethod
+    async def _read_records(query_name: str, **params) -> list[dict]:
+        async with Neo4jConnexion().get_driver() as driver:
+            async with driver.session() as session:
+                async with await session.begin_transaction() as tx:
+                    result = await tx.run(load_query(query_name), **params)
+                    return await result.data()
+
+    @staticmethod
+    async def _write_records(query_name: str, **params) -> list[dict]:
+        async def _tx(tx: AsyncManagedTransaction) -> list[dict]:
+            result = await tx.run(load_query(query_name), **params)
+            return await result.data()
+
+        async with Neo4jConnexion().get_driver() as driver:
+            async with driver.session() as session:
+                return await session.execute_write(_tx)
+
     @staticmethod
     def _norm_type(t: str) -> str:
         return re.sub(r"[^a-z]", "", t.lower())
+
+    # prefix of the raw signature of a state without identifiers: identifier types contain
+    # only lowercase letters, so no identifier-based raw signature can start with "#"
+    NAME_SIGNATURE_PREFIX = "#name:"
+
+    @classmethod
+    def compute_signature(cls, state: AuthorityOrganizationState) -> str:
+        """
+        Compute the signature (MERGE key) of an AuthorityOrganizationState:
+        - from its identifiers when it has some (see compute_identifier_signature)
+        - from its normalized name otherwise, so that organisations without identifiers
+          share a state only if their normalized names are equal
+        :param state:
+        :return:
+        """
+        if state.identifiers:
+            return cls.compute_identifier_signature(state.identifiers)
+        raw = f"{cls.NAME_SIGNATURE_PREFIX}{state.normalized_name or ''}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     @classmethod
     def compute_identifier_signature(cls, identifiers) -> str:

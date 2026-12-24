@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from app.config import get_app_settings
@@ -431,3 +433,78 @@ async def test_attach_states_to_root_sets_root_display_names_deduped():
 def _get_authority_org_dao():
     factory = AbstractDAOFactory().get_dao_factory(get_app_settings().graph_db)
     return factory.get_dao(AuthorityOrganizationState)
+
+
+def _name_only_source_org(name: str, source_identifier: str) -> SourceOrganization:
+    return SourceOrganization(
+        source="hal",
+        source_identifier=source_identifier,
+        name=name,
+        type=SourceOrganization.SourceOrganisationType.ORGANIZATION,
+        identifiers=[],
+    )
+
+
+@pytest.mark.asyncio
+async def test_name_only_organizations_with_different_names_get_different_states():
+    """
+    Given: no authority organization state in the graph
+    When:  two source organizations without identifiers and with different names are resolved
+    Then:  two distinct states exist, and the first one keeps its name
+    """
+    auth_service = AuthorityOrganizationService()
+    dao = _get_authority_org_dao()
+
+    alpha = await auth_service.get_or_create_authority_organization(
+        [_name_only_source_org("Laboratoire Alpha", "name-only-alpha")])
+    beta = await auth_service.get_or_create_authority_organization(
+        [_name_only_source_org("Institut Beta", "name-only-beta")])
+
+    alpha_uid = alpha.states[0].uid
+    beta_uid = beta.states[0].uid
+    assert alpha_uid != beta_uid
+    persisted_alpha = await dao.get_authority_organization_state_by_uid(alpha_uid)
+    assert persisted_alpha.normalized_name == "laboratoirealpha"
+    assert persisted_alpha.display_names == ["Laboratoire Alpha"]
+    persisted_beta = await dao.get_authority_organization_state_by_uid(beta_uid)
+    assert persisted_beta.normalized_name == "institutbeta"
+
+
+@pytest.mark.asyncio
+async def test_name_only_organizations_with_same_normalized_name_share_one_state():
+    """
+    Given: no authority organization state in the graph
+    When:  two source organizations without identifiers whose names normalize to the same value
+           are resolved
+    Then:  both resolve to the same state
+    """
+    auth_service = AuthorityOrganizationService()
+
+    first = await auth_service.get_or_create_authority_organization(
+        [_name_only_source_org("Laboratoire Alpha", "name-only-alpha-1")])
+    second = await auth_service.get_or_create_authority_organization(
+        [_name_only_source_org("laboratoire-alpha", "name-only-alpha-2")])
+
+    assert first.states[0].uid == second.states[0].uid
+
+
+@pytest.mark.asyncio
+async def test_name_only_organizations_with_same_name_resolved_concurrently_share_one_state():
+    """
+    Given: no authority organization state in the graph
+    When:  two source organizations without identifiers whose names normalize to the same value
+           are resolved concurrently
+    Then:  exactly one state with that normalized name exists
+    """
+    auth_service = AuthorityOrganizationService()
+    dao = _get_authority_org_dao()
+
+    first, second = await asyncio.gather(
+        auth_service.get_or_create_authority_organization(
+            [_name_only_source_org("Laboratoire Alpha", "name-only-alpha-1")]),
+        auth_service.get_or_create_authority_organization(
+            [_name_only_source_org("Laboratoire  Alpha", "name-only-alpha-2")]),
+    )
+
+    assert first.states[0].uid == second.states[0].uid
+    assert len(await dao.get_states_by_normalized_name("laboratoirealpha")) == 1

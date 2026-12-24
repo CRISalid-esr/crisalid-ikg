@@ -12,6 +12,7 @@ from app.models.authority_organization_state import AuthorityOrganizationState
 from app.models.identifier_types import OrganizationIdentifierType
 from app.models.literal import Literal
 from app.models.source_organizations import SourceOrganization
+from app.graph.neo4j.neo4j_connexion import Neo4jConnexion
 
 
 def _get_authority_org_dao():
@@ -125,3 +126,79 @@ async def test_update_state_recomputes_identifier_signature_stably():
     created_2 = await dao.create_authority_organization_state(s2)
     assert created_2.uid == created.uid, \
         "After update, signature should match the expanded identifier set"
+
+
+def _state_without_identifiers(name: str) -> AuthorityOrganizationState:
+    s = AuthorityOrganizationState(
+        type=SourceOrganization.SourceOrganisationType.ORGANIZATION,
+        identifiers=[],
+    )
+    s.set_names([Literal(value=name)])
+    return s
+
+
+def test_signature_of_state_with_identifiers_is_the_identifier_signature():
+    """
+    GIVEN a state with identifiers
+    WHEN its signature is computed
+    THEN it is the signature of its identifiers, whatever its name
+    """
+    identifiers = [(OrganizationIdentifierType.ROR, "03abcde12"),
+                   (OrganizationIdentifierType.HAL, "123456")]
+    state = _state_with_identifiers(identifiers)
+    assert AuthorityOrganizationDAO.compute_signature(state) == \
+        AuthorityOrganizationDAO.compute_identifier_signature(state.identifiers)
+
+
+def test_signature_without_identifiers_differs_by_name():
+    """
+    GIVEN two states without identifiers and with different normalized names
+    WHEN their signatures are computed
+    THEN they differ, and neither is the signature of an empty identifier set
+    """
+    alpha = AuthorityOrganizationDAO.compute_signature(
+        _state_without_identifiers("Laboratoire Alpha"))
+    beta = AuthorityOrganizationDAO.compute_signature(
+        _state_without_identifiers("Institut Beta"))
+    empty = AuthorityOrganizationDAO.compute_identifier_signature([])
+    assert alpha != beta
+    assert empty not in (alpha, beta)
+
+
+def test_signature_without_identifiers_same_normalized_name():
+    """
+    GIVEN two states without identifiers whose names normalize to the same value
+    WHEN their signatures are computed
+    THEN they are equal
+    """
+    assert AuthorityOrganizationDAO.compute_signature(
+        _state_without_identifiers("Laboratoire Alpha")) == \
+        AuthorityOrganizationDAO.compute_signature(
+            _state_without_identifiers("laboratoire-alpha"))
+
+
+@pytest.mark.asyncio
+async def test_create_state_without_identifiers_nor_name_is_refused():
+    """
+    GIVEN a state with no identifiers and a name made only of punctuation
+    WHEN its creation is requested
+    THEN the creation fails and no state is created
+    """
+    dao: AuthorityOrganizationDAO = _get_authority_org_dao()
+    state = _state_without_identifiers("--")
+    assert not state.normalized_name
+    count_before = await _count_states()
+
+    with pytest.raises(ValueError):
+        await dao.create_authority_organization_state(state)
+
+    assert await _count_states() == count_before
+
+
+async def _count_states() -> int:
+    async with Neo4jConnexion().get_driver() as driver:
+        async with driver.session() as session:
+            result = await session.run(
+                "MATCH (o:AuthorityOrganizationState) RETURN count(o) AS n")
+            record = await result.single()
+            return record["n"]
