@@ -1,7 +1,8 @@
 UNWIND $identifiers AS identifier
 CALL {
   WITH identifier
-  MATCH (p:Person)-[:HAS_IDENTIFIER]->(:AgentIdentifier {type: identifier.type, value: identifier.value})
+  MATCH (p:Person)-[r:HAS_IDENTIFIER]->(:AgentIdentifier {type: identifier.type, value: identifier.value})
+  WHERE coalesce(r.canceled, false) = false
   RETURN p, 'agent' AS via
   UNION
   WITH identifier

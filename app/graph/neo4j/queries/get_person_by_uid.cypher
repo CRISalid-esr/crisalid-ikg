@@ -5,7 +5,8 @@ OPTIONAL MATCH (pn)-[:HAS_LAST_NAME]->(ln:Literal {type: 'person_last_name'})
 OPTIONAL MATCH (person)-[mb:MEMBER_OF]->(rs:ResearchUnit|SupportUnit|AdministrativeUnit|InstitutionSubdivision|DoctoralSchool|TeachingUnit|Team)
 OPTIONAL MATCH (person)-[emp:EMPLOYED_AT]->(inst:Institution)
 WITH person, pn, fn, ln, mb, rs, emp, inst
-OPTIONAL MATCH (person)-[:HAS_IDENTIFIER]->(id:AgentIdentifier)
+OPTIONAL MATCH (person)-[id_rel:HAS_IDENTIFIER]->(id:AgentIdentifier)
+WHERE coalesce(id_rel.canceled, false) = false
 WITH
   person,
   pn,

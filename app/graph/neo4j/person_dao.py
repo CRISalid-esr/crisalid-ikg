@@ -19,6 +19,9 @@ from app.models.people import Person
 from app.models.people_names import PersonName
 from app.models.positions import Position
 from app.services.identifiers.identifier_service import AgentIdentifierService
+from app.services.identifiers.person_identifier_policy import IdentifierSource, \
+    IdentifierLink, IdentifierOwner, IdentifierAction, IdentifierActionKind, \
+    decide_identifier_action
 
 
 class PersonDAO(Neo4jDAO):
@@ -33,6 +36,13 @@ class PersonDAO(Neo4jDAO):
         identifiers_changed: bool
         names_changed: bool
         memberships_changed: bool
+
+    class IdentifierUpdate(NamedTuple):
+        """
+        Outcome of a single identifier change requested by a user (SoVisu+)
+        """
+        action: IdentifierAction
+        changed: bool
 
     @handle_database_errors
     async def get(self, person_uid: str) -> Person | None:
@@ -230,9 +240,10 @@ class PersonDAO(Neo4jDAO):
                 display_name=person.display_name,
                 display_name_variants=person.display_name_variants,
                 names=[name.model_dump() for name in person.names],
-                identifiers=[identifier.dict() for identifier in person.identifiers],
                 external=person.external
             )
+            await cls._apply_identifiers(tx, person.uid, person.identifiers,
+                                         IdentifierSource.DIRECTORY, person.external)
         except ConstraintError as constraint_error:
             raise ConflictError(
                 f"Schema constraint violation while creating person {person}") from constraint_error
@@ -270,25 +281,13 @@ class PersonDAO(Neo4jDAO):
             person_uid=person.uid,
             names=[name.model_dump() for name in person.names]
         )
-        existing_identifiers = existing_person.identifiers
-        identifier_types = [identifier.type.value for identifier in person.identifiers
-                            if not identifier.authenticated]
-        identifier_values = [identifier.value for identifier in person.identifiers
-                             if not identifier.authenticated]
-        await tx.run(
-            load_query("delete_person_identifiers"),
-            person_uid=person.uid,
-            identifier_types=identifier_types,
-            identifier_values=identifier_values
-        )
-        await tx.run(
-            load_query("create_person_identifiers"),
-            person_uid=person.uid,
-            identifiers=[identifier.dict() for identifier in person.identifiers]
-        )
-        identifiers_changed = AgentIdentifierService.identifiers_are_identical(
-            existing_identifiers,
-            person.identifiers
+        # directory rules: add-only, never deletes nor overrides a confirmed identifier
+        await cls._apply_identifiers(tx, person.uid, person.identifiers,
+                                     IdentifierSource.DIRECTORY, person.external)
+        stored_person = await cls._get_person_by_uid(tx, person.uid)
+        identifiers_changed = AgentIdentifierService.identifier_values_differ(
+            existing_person.identifiers,
+            stored_person.identifiers
         )
         # update person memberships
         existing_memberships = existing_person.memberships
@@ -473,7 +472,8 @@ class PersonDAO(Neo4jDAO):
     async def add_person_identifiers(self, person_uid: str, identifiers: list[dict]) -> None:
         """
         Add AgentIdentifiers to an existing person without touching its names or other
-        identifiers (MERGE-based, idempotent).
+        identifiers (MERGE-based, idempotent). Identifiers already active on another person
+        are skipped.
 
         :param person_uid: UID of the person.
         :param identifiers: List of dictionaries with 'type' and 'value'.
@@ -492,8 +492,21 @@ class PersonDAO(Neo4jDAO):
         """
         Transaction backing :meth:`add_person_identifiers`.
         """
+        owners = await PersonDAO._get_active_identifier_owners(tx, person_uid, identifiers)
+        free_identifiers = []
+        for identifier in identifiers:
+            holders = owners.get((identifier["type"], identifier["value"]))
+            if holders:
+                logger.info(
+                    "Identifier {}={} not linked to person {}: already active on {}",
+                    identifier["type"], identifier["value"], person_uid,
+                    ", ".join(sorted(holder.uid for holder in holders)))
+                continue
+            free_identifiers.append(identifier)
+        if not free_identifiers:
+            return
         query = load_query("create_person_identifiers")
-        await tx.run(query, person_uid=person_uid, identifiers=identifiers)
+        await tx.run(query, person_uid=person_uid, identifiers=free_identifiers)
 
     async def find_external_internal_shared_identifiers(self) -> list[dict]:
         """
@@ -532,37 +545,247 @@ class PersonDAO(Neo4jDAO):
         record = await result.single()
         return record["detached"] if record else 0
 
-    async def remove_person_identifier(self, person_uid: str,
-                                       identifier_type: str, identifier_value: str) -> bool:
+    @handle_database_errors
+    async def add_person_identifier_from_user(self, person_uid: str,
+                                              identifier: PersonIdentifier) -> IdentifierUpdate:
         """
-        Remove a specific (type, value) identifier from a person: delete the HAS_IDENTIFIER
-        edge and delete the AgentIdentifier node if no other person references it.
+        Add an identifier requested by a user (SoVisu+), applying the user rules: a canceled
+        relationship of the same type is re-used, an unconfirmed or validated-only identifier
+        is overridden, an authenticated one is never modified, a value active on another
+        internal person is refused and taken over from an external person.
 
-        :param person_uid: UID of the person.
-        :param identifier_type: identifier type (enum string value).
-        :param identifier_value: identifier value.
-        :return: True if an identifier edge was removed, False if nothing matched.
+        :param person_uid: UID of the person
+        :param identifier: identifier to add, carrying the flags to set
+        :return: the applied action and whether the stored identifiers changed
+        :raises ValueError: when the add is refused
+        :raises NotFoundError: when the person does not exist
         """
         async with Neo4jConnexion().get_driver() as driver:
             async with driver.session() as session:
                 return await session.write_transaction(
-                    self._remove_person_identifier_transaction,
+                    self._add_person_identifier_from_user_transaction, person_uid, identifier)
+
+    @classmethod
+    async def _add_person_identifier_from_user_transaction(
+            cls, tx: AsyncManagedTransaction, person_uid: str,
+            identifier: PersonIdentifier) -> IdentifierUpdate:
+        person = await cls._get_person_by_uid(tx, person_uid)
+        if person is None:
+            raise NotFoundError(f"Person with uid {person_uid} does not exist")
+        links = await cls._get_identifier_links(tx, person_uid)
+        action, changed = await cls._apply_identifier(tx, person_uid, identifier,
+                                                      IdentifierSource.USER, person.external,
+                                                      links)
+        return PersonDAO.IdentifierUpdate(action=action, changed=changed)
+
+    @handle_database_errors
+    async def confirm_person_identifier(self, person_uid: str,
+                                        identifier: PersonIdentifier) -> bool:
+        """
+        Confirm (validate / authenticate) an active identifier of a person without changing
+        its value. Flags are only upgraded.
+
+        :param person_uid: UID of the person
+        :param identifier: identifier carrying the value to confirm and the flags to set
+        :return: True if the stored flags changed
+        :raises ValueError: when the person has no active identifier with that value
+        """
+        async with Neo4jConnexion().get_driver() as driver:
+            async with driver.session() as session:
+                return await session.write_transaction(
+                    self._confirm_person_identifier_transaction, person_uid, identifier)
+
+    @classmethod
+    async def _confirm_person_identifier_transaction(
+            cls, tx: AsyncManagedTransaction, person_uid: str,
+            identifier: PersonIdentifier) -> bool:
+        links = await cls._get_identifier_links(tx, person_uid)
+        id_type = identifier.type.value
+        active = next((link for link in links
+                       if link.type == id_type and link.active), None)
+        if active is None:
+            raise ValueError(
+                f"Person {person_uid} has no {id_type} identifier to confirm."
+            )
+        if active.value != identifier.value:
+            raise ValueError(
+                f"Existing {id_type} ({active.value}) and received ({identifier.value}) "
+                f"do not match for person {person_uid}: value changes require remove + add."
+            )
+        return await cls._confirm_identifier(tx, person_uid, identifier, active)
+
+    @handle_database_errors
+    async def cancel_person_identifier(self, person_uid: str,
+                                       identifier_type: str, identifier_value: str) -> None:
+        """
+        Cancel (soft-delete) an identifier of a person: the HAS_IDENTIFIER relationship is
+        kept with canceled = true, so that the directory does not link it back, and the node
+        loses its validated flag. Authenticated identifiers cannot be canceled.
+
+        :param person_uid: UID of the person.
+        :param identifier_type: identifier type (enum string value).
+        :param identifier_value: identifier value.
+        :raises ValueError: when there is no such active identifier or it is authenticated
+        """
+        async with Neo4jConnexion().get_driver() as driver:
+            async with driver.session() as session:
+                await session.write_transaction(
+                    self._cancel_person_identifier_transaction,
                     person_uid, identifier_type, identifier_value)
 
-    @staticmethod
-    async def _remove_person_identifier_transaction(
-            tx: AsyncManagedTransaction,
+    @classmethod
+    async def _cancel_person_identifier_transaction(
+            cls, tx: AsyncManagedTransaction,
             person_uid: str, identifier_type: str, identifier_value: str
-    ) -> bool:
-        """
-        Transaction backing :meth:`remove_person_identifier`.
-        """
-        result = await tx.run(load_query("remove_person_identifier"),
+    ) -> None:
+        links = await cls._get_identifier_links(tx, person_uid)
+        active = next((link for link in links
+                       if link.type == identifier_type and link.value == identifier_value
+                       and link.active), None)
+        if active is None:
+            raise ValueError(
+                f"Person {person_uid} has no {identifier_type} identifier "
+                f"with value {identifier_value}: nothing to remove."
+            )
+        if active.authenticated:
+            raise ValueError(
+                f"Identifier {identifier_type}={identifier_value} of person {person_uid} "
+                f"is authenticated and cannot be removed."
+            )
+        result = await tx.run(load_query("cancel_person_identifier"),
                               person_uid=person_uid,
                               identifier_type=identifier_type,
                               identifier_value=identifier_value)
+        if await result.single() is None:
+            raise ValueError(
+                f"Identifier {identifier_type}={identifier_value} could not be removed "
+                f"for person {person_uid}."
+            )
+
+    @classmethod
+    async def _apply_identifiers(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+            cls, tx: AsyncManagedTransaction, person_uid: str,
+                                 identifiers: list[PersonIdentifier],
+                                 source: IdentifierSource, person_external: bool) -> None:
+        """
+        Apply the ownership rules of the given source to each incoming identifier.
+        """
+        links = await cls._get_identifier_links(tx, person_uid)
+        for identifier in identifiers:
+            await cls._apply_identifier(tx, person_uid, identifier, source,
+                                        person_external, links)
+
+    @classmethod
+    async def _apply_identifier(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+            cls, tx: AsyncManagedTransaction, person_uid: str,
+                                identifier: PersonIdentifier, source: IdentifierSource,
+                                person_external: bool,
+                                links: list[IdentifierLink]) -> tuple[IdentifierAction, bool]:
+        """
+        Decide and execute the action for one incoming identifier.
+
+        :return: the action and whether the stored identifiers changed
+        """
+        id_type = identifier.type.value
+        owners = await cls._get_active_identifier_owners(
+            tx, person_uid, [{"type": id_type, "value": identifier.value}])
+        action = decide_identifier_action(
+            source, identifier.value,
+            [link for link in links if link.type == id_type],
+            owners.get((id_type, identifier.value), []),
+            person_external)
+        if action.kind is IdentifierActionKind.REFUSE:
+            raise ValueError(
+                f"{id_type} identifier {identifier.value} refused for person {person_uid}: "
+                f"{action.reason}"
+            )
+        if action.kind is IdentifierActionKind.IGNORE:
+            logger.info("{} identifier {}={} ignored for person {}: {}", source.value,
+                        id_type, identifier.value, person_uid, action.reason)
+            return action, False
+        if action.kind is IdentifierActionKind.KEEP:
+            return action, False
+        if action.kind is IdentifierActionKind.CONFIRM:
+            active = next(link for link in links
+                          if link.type == id_type and link.value == identifier.value
+                          and link.active)
+            return action, await cls._confirm_identifier(tx, person_uid, identifier, active)
+        await tx.run(load_query("activate_person_identifier"),
+                     person_uid=person_uid,
+                     identifier=identifier.dict(),
+                     previous_value=action.previous_value)
+        logger.debug("{} identifier {}={} {} for person {}", source.value, id_type,
+                     identifier.value, action.kind.value, person_uid)
+        if action.detach_external_owners:
+            result = await tx.run(load_query("detach_external_identifier_owner"),
+                                  identifier_type=id_type,
+                                  identifier_value=identifier.value)
+            record = await result.single()
+            logger.info("Detached {} external HAS_IDENTIFIER edge(s) for identifier {}={} "
+                        "now owned by person {}",
+                        record["detached"] if record else 0, id_type, identifier.value,
+                        person_uid)
+        links[:] = await cls._get_identifier_links(tx, person_uid)
+        return action, True
+
+    @staticmethod
+    async def _confirm_identifier(tx: AsyncManagedTransaction, person_uid: str,
+                                  identifier: PersonIdentifier,
+                                  active: IdentifierLink) -> bool:
+        """
+        Upgrade the flags of an active identifier; return True if they changed.
+        """
+        result = await tx.run(load_query("confirm_person_identifier"),
+                              person_uid=person_uid,
+                              identifier=identifier.dict())
         record = await result.single()
-        return record is not None
+        if record is None:
+            return False
+        before = PersonIdentifier(type=identifier.type, value=identifier.value,
+                                  validated=active.validated,
+                                  authenticated=active.authenticated,
+                                  authentication_date=active.authentication_date)
+        after = PersonIdentifier(type=identifier.type, value=identifier.value,
+                                 validated=record["validated"],
+                                 authenticated=record["authenticated"],
+                                 authentication_date=record["authentication_date"])
+        return before != after
+
+    @staticmethod
+    async def _get_identifier_links(tx: AsyncManagedTransaction,
+                                    person_uid: str) -> list[IdentifierLink]:
+        """
+        Every HAS_IDENTIFIER relationship of a person, active and canceled.
+        """
+        result = await tx.run(load_query("get_person_identifier_links"), person_uid=person_uid)
+        links = []
+        async for record in result:
+            links.append(IdentifierLink(type=record["type"], value=record["value"],
+                                        canceled=record["canceled"],
+                                        validated=record["validated"],
+                                        authenticated=record["authenticated"],
+                                        authentication_date=record["authentication_date"]))
+        return links
+
+    @staticmethod
+    async def _get_active_identifier_owners(
+            tx: AsyncManagedTransaction, person_uid: str, identifiers: list[dict]
+    ) -> dict[tuple[str, str], list[IdentifierOwner]]:
+        """
+        Other persons holding the given identifiers through an active relationship.
+        """
+        owners: dict[tuple[str, str], list[IdentifierOwner]] = {}
+        if not identifiers:
+            return owners
+        result = await tx.run(load_query("get_active_identifier_owners"),
+                              person_uid=person_uid,
+                              identifiers=[{"type": identifier["type"],
+                                            "value": identifier["value"]}
+                                           for identifier in identifiers])
+        async for record in result:
+            owners.setdefault((record["type"], record["value"]), []).append(
+                IdentifierOwner(uid=record["owner_uid"], external=record["external"]))
+        return owners
 
     async def detach_external_identifier_owner(self, identifier_type: str,
                                                identifier_value: str) -> int:

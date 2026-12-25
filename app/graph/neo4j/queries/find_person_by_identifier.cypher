@@ -1,11 +1,13 @@
-MATCH (person:Person)-[:HAS_IDENTIFIER]->(filter:AgentIdentifier {type: $identifier_type, value: $identifier_value})
+MATCH (person:Person)-[filter_rel:HAS_IDENTIFIER]->(filter:AgentIdentifier {type: $identifier_type, value: $identifier_value})
+WHERE coalesce(filter_rel.canceled, false) = false
 OPTIONAL MATCH (person)-[:HAS_NAME]->(pn:PersonName)
 OPTIONAL MATCH (pn)-[:HAS_FIRST_NAME]->(fn:Literal {type: 'person_first_name'})
 OPTIONAL MATCH (pn)-[:HAS_LAST_NAME]->(ln:Literal {type: 'person_last_name'})
 OPTIONAL MATCH (person)-[mb:MEMBER_OF]->(rs:ResearchUnit|SupportUnit|AdministrativeUnit|InstitutionSubdivision|DoctoralSchool|TeachingUnit|Team)
 OPTIONAL MATCH (person)-[emp:EMPLOYED_AT]->(inst:Institution)
 WITH person, pn, fn, ln, mb, rs, emp, inst
-MATCH (person)-[:HAS_IDENTIFIER]->(id:AgentIdentifier)
+MATCH (person)-[id_rel:HAS_IDENTIFIER]->(id:AgentIdentifier)
+WHERE coalesce(id_rel.canceled, false) = false
 WITH
   person,
   pn,
