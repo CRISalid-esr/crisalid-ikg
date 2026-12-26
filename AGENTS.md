@@ -86,6 +86,10 @@ Signal handlers are registered at startup in `CrisalidIKG.__init__` (app/crisali
 - `source_record_created/updated` → `EquivalenceService` (deduplication clustering) + `SourceRecordIndex` (Elasticsearch)
 - All lifecycle signals → `AMQPInterface` (republish as outbound events)
 
+`signal_person_updated` and `signal_structure_updated` send batch messages unless given another `mode`. `ResponsibilityService` calls both with `MessageMode.INTERACTIVE` after each creation, update or deletion of a responsibility, so that a revoked right reaches clients quickly. There is no signal or event for responsibilities themselves.
+
+Person and structure event payloads have a `responsibilities` list in their `fields`: `uid`, `start_date`, `end_date`, `source`, `position` (`code`, `generic_code`, `local_code`, `category`, `labels`), `labels`, and the uid of the other end (`organization_uid` in person events, `person_uid` in structure events). It holds past, current and future responsibilities, and only those directly on the structure. **No event is sent when a responsibility starts or ends by the passing of time: clients must evaluate the dates themselves, in particular before granting access.**
+
 Signals decouple processors from downstream business logic and allow multiple independent reactions to the same event.
 
 ### HTTP surface
@@ -104,15 +108,38 @@ HTTP is a secondary interface; it does not drive writes.
 `app/cli.py` is a **Typer** CLI with sub-commands grouped by domain:
 
 ```
-people       — dispatch_event, dispatch_all
-structures   — dispatch_event, dispatch_all
+people       — dispatch_event, dispatch_all, find
+structures   — dispatch_event, dispatch_all, find
 documents    — recompute_metadata, dispatch_event, repair-shared-authority-state
 source_records / source_journals — maintenance commands
+responsibilities — create, update, delete, show, list, positions list, positions refresh
 ```
 
 CLI commands bootstrap the full app lifecycle (`@with_app_lifecycle` decorator initialises Neo4j and AMQP connections) and then manually fire signals or call services. This is the main tool for admin and testing operations.
 
 `documents repair-shared-authority-state [--dry-run] [--batch-size N]` repairs graphs written before authority organisation states without identifiers were keyed by their normalised name (issue #437), where all such organisations were merged into one state. It sets that state aside, fully recomputes the documents affiliated to it, removes the leftover affiliation statements, and deletes the state if it has no other relation (otherwise it reports them and keeps it). If a document fails to recompute, it removes no link and keeps the state, so that the next run retries the failed documents. It can be run again safely. Deploy the fix and run the repair before the Oscar projects DAG first runs, so that no project links to the shared state.
+
+`people find` and `structures find` give the uids that other commands expect. The `responsibilities` group manages who holds which position in which structure:
+
+```bash
+python -m app.cli people find --name "doe"                       # internal persons only
+python -m app.cli structures find --name "histoire" --type ResearchUnit
+python -m app.cli structures find --identifier uai:0123456X --json
+
+python -m app.cli responsibilities create --person-uid local-jdoe \
+    --organization-identifier local:U123 --position D30 --start 2025-01-01
+python -m app.cli responsibilities update UID --end 2026-08-31    # end of a mandate
+python -m app.cli responsibilities update UID --clear-end --label "fr:Direction par intérim"
+python -m app.cli responsibilities update UID --remove-label fr
+python -m app.cli responsibilities delete UID                     # mistakes only
+python -m app.cli responsibilities show UID
+python -m app.cli responsibilities list --organization-type ResearchUnit --generic-code D30 --current
+python -m app.cli responsibilities list --person-identifier orcid:0000-0002-1825-0097 --json
+python -m app.cli responsibilities positions list
+python -m app.cli responsibilities positions refresh              # apply the configuration file
+```
+
+A refused operation prints its reason on the standard error and exits with status 1. If a responsibility is written but one of its events raises an error, the command exits with status 2 and prints the `dispatch-event` commands that send it again. Do not run `create` again in that case. Failures the AMQP publisher only logs do not change the exit status.
 
 ### Neo4j setup
 
@@ -294,6 +321,27 @@ Relationships:
 An agent is a `Person`, an `OrganizationUnit`, an `AuthorityOrganizationState` or an `AuthorityOrganizationRoot`.
 
 **Ownership boundary**: parts, project contributions, fundings and applications belong to one top-level project and are rewritten or deleted with it. Persons, organization units, source persons and organizations, authority organizations, literals and identifier nodes are shared and never deleted with a project. Project contributions share the `Contribution` label with document contributions; queries on `:Contribution` that are not anchored on a document also see them.
+
+### Responsibilities
+
+A responsibility is a position held by an internal person in an internal organization unit, over an optional period.
+
+| Node | Labels | Properties |
+|---|---|---|
+| Responsibility | `Involvement:Responsibility` | `uid` (UUID), `start_date`, `end_date` (both optional and inclusive), `source` (`cli`), `created_at`, `updated_at` |
+| Position | `ResponsibilityPosition` | `code`, `generic_code`, `local_code` (local positions only), `category` (`organizational` or `access_control`) |
+
+Relationships:
+- `(:Person)-[:HAS_RESPONSIBILITY]->(:Responsibility)-[:HAS_TARGET]->(:OrganizationUnit)`
+- `(:Responsibility)-[:HAS_POSITION]->(:ResponsibilityPosition)`
+- `(:Responsibility)-[:HAS_LABEL]->(:Literal {type: "responsibility_label"})`: one-off labels, at most one per language, which take precedence over those of the position
+- `(:ResponsibilityPosition)-[:HAS_LABEL]->(:Literal {type: "responsibility_position_label"})`
+
+`Responsibility.uid` and `ResponsibilityPosition.code` are unique. `code` is `generic_code` or `generic_code/local_code`. The closed list of generic codes, their category and the kinds of organization they apply to are in `app/models/responsibility_positions.py`; labels and local positions come from configuration (see `README.md`). Not to be confused with `app/models/positions.py`, the statutory corps of employments.
+
+- Responsibilities are not fields of the `Person` and `OrganizationUnit` models, so saving either leaves them unchanged. Go through `ResponsibilityService`.
+- **Any query that deletes a `Person` or an `OrganizationUnit` must also delete the responsibilities attached to it.** `merge_external_people` is exempt: external persons hold none.
+- Only the direct target is stored. Which organizations and people a responsibility covers is worked out by clients.
 
 ### Literals and TextLiterals
 

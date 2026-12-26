@@ -7,6 +7,7 @@ from app.graph.generic.abstract_dao_factory import AbstractDAOFactory
 from app.graph.generic.dao_factory import DAOFactory
 from app.graph.neo4j.person_dao import PersonDAO
 from app.models.agent_identifiers import PersonIdentifier
+from app.models.lookups.agent_summaries import PersonSummary
 from app.models.employments import Employment
 from app.models.identifier_types import PersonIdentifierType
 from app.models.people import Person
@@ -28,12 +29,13 @@ class PeopleService:
         """
         await person_created.send_async(self, payload=uid, mode=MessageMode.BATCH)
 
-    async def signal_person_updated(self, uid: str):
+    async def signal_person_updated(self, uid: str, mode: MessageMode = MessageMode.BATCH):
         """
         Dispatch the 'updated' signal for a person.
         :param uid: The UID of the person
+        :param mode: message mode of the outbound event
         """
-        await person_updated.send_async(self, payload=uid, mode=MessageMode.BATCH)
+        await person_updated.send_async(self, payload=uid, mode=mode)
 
     async def signal_person_unchanged(self, uid: str):
         """
@@ -157,6 +159,24 @@ class PeopleService:
         factory = self._get_dao_factory()
         dao: PersonDAO = cast(PersonDAO, factory.get_dao(Person))
         return await dao.get(person_uid)
+
+    async def find_internal_people_by_name(self, name: str) -> list[PersonSummary]:
+        """
+        :param name: words of the display name, or of one of its variants
+        :return: the matching internal persons, best matches first
+        """
+        return await self._get_person_dao().find_internal_by_name(name)
+
+    async def find_internal_people_by_identifier(
+            self, identifier_type: str, value: str) -> list[PersonSummary]:
+        """
+        :param identifier_type: identifier type (enum string value)
+        :param value: identifier value
+        :return: the internal persons having this identifier
+        """
+        people = await self._get_person_dao().find_all_by_identifier(
+            self._parse_identifier_type(identifier_type), value)
+        return [person for person in people if not person.external]
 
     async def get_all_person_uids(self, external: bool | None = None) -> list[str]:
         """

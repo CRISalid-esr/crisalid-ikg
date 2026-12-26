@@ -6,6 +6,9 @@ from app.config import get_app_settings
 from app.graph.generic.abstract_dao_factory import AbstractDAOFactory
 from app.graph.generic.dao import DAO
 from app.graph.neo4j.organization_unit_dao import OrganizationUnitDAO
+from app.models.lookups.agent_summaries import OrganizationUnitSummary
+from app.models.identifier_types import OrganizationIdentifierType
+from app.models.organization_types import OrganizationUnitLabel
 from app.models.organization_unit import OrganizationBase, OrganizationUnit
 from app.services.organizations.institution_service import InstitutionService
 from app.amqp.message_mode import MessageMode
@@ -20,9 +23,9 @@ class OrganizationUnitService:
         """Dispatch the 'created' signal for a structure."""
         await structure_created.send_async(self, payload=uid, mode=MessageMode.BATCH)
 
-    async def signal_structure_updated(self, uid: str):
+    async def signal_structure_updated(self, uid: str, mode: MessageMode = MessageMode.BATCH):
         """Dispatch the 'updated' signal for a structure."""
-        await structure_updated.send_async(self, payload=uid, mode=MessageMode.BATCH)
+        await structure_updated.send_async(self, payload=uid, mode=mode)
 
     async def signal_structure_unchanged(self, uid: str):
         """Dispatch the 'unchanged' signal for a structure."""
@@ -63,6 +66,30 @@ class OrganizationUnitService:
     async def get_structure_by_uid(self, uid: str) -> OrganizationUnit | None:
         """Retrieve a structure by its uid."""
         return await self._get_dao().get(uid)
+
+    async def find_structures_by_label(
+        self, name: str | None = None, acronym: str | None = None,
+        label: OrganizationUnitLabel | None = None
+    ) -> list[OrganizationUnitSummary]:
+        """
+        Find structures, internal or external, by part of a label (name) or by whole short
+        label (acronym), ignoring case, optionally restricted to a Neo4j label.
+        """
+        return await self._get_dao().find_all_by_label(
+            name=name, acronym=acronym, label=label)
+
+    async def find_structures_by_identifier(
+        self, identifier_type: str, value: str,
+        label: OrganizationUnitLabel | None = None
+    ) -> list[OrganizationUnitSummary]:
+        """
+        Find structures, internal or external, by identifier, optionally restricted to a
+        Neo4j label.
+        """
+        id_type = OrganizationIdentifierType.from_str(identifier_type)
+        if id_type is None:
+            raise ValueError(f"Unknown identifier type: {identifier_type}")
+        return await self._get_dao().find_all_by_identifier(id_type, value, label=label)
 
     async def get_all_structure_uids(self) -> list[str]:
         """Return the uids of all persisted structures."""

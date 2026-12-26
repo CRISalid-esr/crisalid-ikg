@@ -170,3 +170,6 @@ rabbitmq-data
 /data/openalex
 
 AGENTS.local.md
+
+# Local positions and labels of responsibilities (RESPONSIBILITIES_CONFIG_FILE)
+responsibilities.yaml

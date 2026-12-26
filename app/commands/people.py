@@ -1,12 +1,51 @@
 import asyncio
 import random
+from typing import Optional
 
 import typer
 
 from app.commands import with_app_lifecycle
+from app.commands.output import echo_json, echo_table, exit_on_refusal
+from app.models.lookups.agent_reference import AgentReference
 from app.services.people.people_service import PeopleService
 
 people_cli = typer.Typer()
+
+
+@people_cli.command()
+def find(
+        name: Optional[str] = typer.Option(
+            None, "--name", help="Words of the display name, ignoring case"),
+        identifier: Optional[str] = typer.Option(
+            None, "--identifier", metavar="TYPE:VALUE",
+            help="Identifier, e.g. orcid:0000-0002-1825-0097"),
+        as_json: bool = typer.Option(False, "--json", help="Print JSON instead of a table")
+):
+    """
+    Find internal persons by name or by identifier.
+    """
+
+    @with_app_lifecycle
+    async def _find():
+        service = PeopleService()
+        if reference:
+            return await service.find_internal_people_by_identifier(
+                reference.identifier_type, reference.identifier_value)
+        return await service.find_internal_people_by_name(name)
+
+    with exit_on_refusal():
+        if bool(name and name.strip()) == bool(identifier):
+            raise ValueError("Give either --name or --identifier")
+        reference = AgentReference.from_identifier(identifier) if identifier else None
+        people = asyncio.run(_find())
+
+    if as_json:
+        echo_json([person.model_dump(mode="json", exclude={"external"}) for person in people])
+        return
+    echo_table(["uid", "name", "identifiers"], [
+        [person.uid, person.display_name,
+         ", ".join(f"{item.type}:{item.value}" for item in person.identifiers)]
+        for person in people])
 
 
 @people_cli.command()

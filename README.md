@@ -262,6 +262,42 @@ python -m app.cli documents recompute-topics-all --force
 
 `--batch-size` overrides `TAXI_BATCH_SIZE`; `--no-dispatch` disables the `document_updated` events emitted for documents whose topics changed. The command stops when the circuit breaker opens; rerun it later.
 
+### Responsibility positions (optional configuration)
+
+Responsibilities (unit director, vice-president, functional administrator…) refer to a position. The generic positions, with French and English labels, are shipped in `app/settings/responsibilities.default.yaml` and always apply. An institution can add local positions, and replace the labels of the generic ones, in its own YAML file:
+
+```env
+RESPONSIBILITIES_CONFIG_FILE=/path/to/responsibilities.yaml
+```
+
+```yaml
+positions:
+  # a local position, under a generic code
+  - generic_code: P10
+    local_code: VP_RECHERCHE
+    labels:
+      fr: "Vice-président·e Recherche"
+      en: "Vice-President for Research"
+  # other labels for a generic position: they replace all its default labels
+  - generic_code: D30
+    labels:
+      fr: "Directeur ou directrice"
+```
+
+- `generic_code` is mandatory and belongs to a closed list: `P00`, `P10`, `P50`, `P51`, `P70`, `P71`, `D30`, `D35`, `J60`, `F10`, `J61`, `R00`, `R40`, `H40`, `TECH_ADMIN`, `FUNC_ADMIN`.
+- `local_code` is optional and cannot contain `/`. The code of a local position is `<generic_code>/<local_code>`, e.g. `P10/VP_RECHERCHE`.
+- `labels` has at least one label, by language code.
+
+A missing or invalid file is an error naming the file and the faulty entry.
+
+Positions are loaded at startup **only if the graph has none**. Run the refresh command after any change to the file, and after an upgrade of IKG that adds generic codes:
+
+```bash
+APP_ENV=DEV python -m app.cli responsibilities positions refresh
+```
+
+It creates missing positions and aligns the labels of the others. It never deletes a position: one that is no longer in the file stays usable until it is removed by hand. It sends no event, so clients see new labels at the next event of each person or structure.
+
 ### Repairing the authority organization state shared by organisations without identifiers
 
 Before issue #437 was fixed, every organisation without identifiers was merged into one authority organization state, renamed after the last organisation written to it. Graphs written by earlier versions are repaired with:

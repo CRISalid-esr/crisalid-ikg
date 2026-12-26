@@ -1,0 +1,68 @@
+# Default labels of the generic responsibility positions.
+# Institutions override them, and add local positions, in their own file
+# (RESPONSIBILITIES_CONFIG_FILE); see README.md.
+positions:
+  - generic_code: P00
+    labels:
+      fr: "Président·e"
+      en: "President"
+  - generic_code: P10
+    labels:
+      fr: "Vice-président·e"
+      en: "Vice-President"
+  - generic_code: P50
+    labels:
+      fr: "Secrétaire général·e"
+      en: "Secretary General"
+  - generic_code: P51
+    labels:
+      fr: "Secrétaire général·e adjoint·e"
+      en: "Deputy Secretary General"
+  - generic_code: P70
+    labels:
+      fr: "Administrateur·rice"
+      en: "Administrator"
+  - generic_code: P71
+    labels:
+      fr: "Administrateur·rice provisoire"
+      en: "Interim Administrator"
+  - generic_code: D30
+    labels:
+      fr: "Directeur·rice"
+      en: "Director"
+  - generic_code: D35
+    labels:
+      fr: "Doyen·ne"
+      en: "Dean"
+  - generic_code: J60
+    labels:
+      fr: "Directeur·rice adjoint·e"
+      en: "Deputy Director"
+  - generic_code: F10
+    labels:
+      fr: "Chef·fe de service"
+      en: "Head of Service"
+  - generic_code: J61
+    labels:
+      fr: "Chef·fe de service adjoint·e"
+      en: "Deputy Head of Service"
+  - generic_code: R00
+    labels:
+      fr: "Responsable"
+      en: "Head"
+  - generic_code: R40
+    labels:
+      fr: "Responsable administratif·ve"
+      en: "Administrative Manager"
+  - generic_code: H40
+    labels:
+      fr: "Chargé·e de mission"
+      en: "Mission Officer"
+  - generic_code: TECH_ADMIN
+    labels:
+      fr: "Administrateur·rice technique"
+      en: "Technical Administrator"
+  - generic_code: FUNC_ADMIN
+    labels:
+      fr: "Administrateur·rice fonctionnel·le"
+      en: "Functional Administrator"

@@ -17,6 +17,8 @@ from app.models.journal import Journal
 from app.models.organization_unit import OrganizationBase
 from app.models.people import Person
 from app.models.projects.project_event import ProjectNodeMessage
+from app.models.responsibilities import Responsibility
+from app.models.responsibility_positions import ResponsibilityPosition
 from app.models.source_journal import SourceJournal
 from app.models.source_organizations import SourceOrganization
 from app.models.source_people import SourcePerson
@@ -49,6 +51,9 @@ class Neo4jDAOFactory(DAOFactory):
             Journal: "app.graph.neo4j.journal_dao.JournalDAO",
             Change: "app.graph.neo4j.change_dao.ChangeDAO",
             ProjectNodeMessage: "app.graph.neo4j.project_dao.ProjectDAO",
+            Responsibility: "app.graph.neo4j.responsibility_dao.ResponsibilityDAO",
+            ResponsibilityPosition:
+                "app.graph.neo4j.responsibility_position_dao.ResponsibilityPositionDAO",
         }
 
     def get_dao(self, object_type: Type[BaseModel] = None) -> Neo4jDAO:

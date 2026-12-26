@@ -3,8 +3,10 @@ from typing import Any
 from loguru import logger
 
 from app.amqp.abstract_amqp_message_factory import AbstractAMQPMessageFactory
+from app.amqp.responsibility_payload import serialize_responsibility
 from app.errors.database_error import DatabaseError
 from app.services.people.people_service import PeopleService
+from app.services.responsibilities.responsibility_service import ResponsibilityService
 
 
 class AMQPPersonEventMessageFactory(AbstractAMQPMessageFactory):
@@ -18,6 +20,8 @@ class AMQPPersonEventMessageFactory(AbstractAMQPMessageFactory):
         people_service = PeopleService()
         try:
             person = await people_service.get_person(person_uid)
+            responsibilities = await ResponsibilityService().get_responsibilities_of_person(
+                person_uid)
         except DatabaseError as e:
             logger.error(f"Error fetching person {person_uid}: {e} "
                          "while building AMQP message payload")
@@ -59,5 +63,10 @@ class AMQPPersonEventMessageFactory(AbstractAMQPMessageFactory):
                     "future": employment.future
                 }
                 for employment in person.employments
+            ],
+            "responsibilities": [
+                serialize_responsibility(responsibility)
+                | {"organization_uid": responsibility.organization.uid}
+                for responsibility in responsibilities
             ]
         }

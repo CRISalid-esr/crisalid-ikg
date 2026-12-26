@@ -81,3 +81,18 @@ ALLOWED_NATIONAL_TYPES_BY_GENERIC_TYPE: dict = {
         NationalOrganizationType.THEME,
     },
 }
+
+
+class OrganizationUnitLabel(str, Enum):
+    """Neo4j labels an organization unit may carry"""
+    ORGANIZATION_UNIT = "OrganizationUnit"
+    INSTITUTION = "Institution"
+    INSTITUTION_SUBDIVISION = "InstitutionSubdivision"
+    DOCTORAL_SCHOOL = "DoctoralSchool"
+    UNIT = "Unit"
+    RESEARCH_UNIT = "ResearchUnit"
+    SUPPORT_UNIT = "SupportUnit"
+    ADMINISTRATIVE_UNIT = "AdministrativeUnit"
+    TEACHING_UNIT = "TeachingUnit"
+    UNIT_SUBDIVISION = "UnitSubdivision"
+    TEAM = "Team"

@@ -1,9 +1,57 @@
 import asyncio
+from typing import Optional
+
 import typer
+
 from app.commands import with_app_lifecycle
+from app.commands.output import echo_json, echo_table, exit_on_refusal, format_labels
+from app.models.lookups.agent_reference import AgentReference
+from app.models.organization_types import OrganizationUnitLabel
 from app.services.organizations.organization_unit_service import OrganizationUnitService
 
 structure_cli = typer.Typer()
+
+
+@structure_cli.command()
+def find(
+    name: Optional[str] = typer.Option(
+        None, "--name", help="Part of a long or short label, ignoring case"),
+    acronym: Optional[str] = typer.Option(
+        None, "--acronym", help="Whole short label, ignoring case"),
+    identifier: Optional[str] = typer.Option(
+        None, "--identifier", metavar="TYPE:VALUE", help="Identifier, e.g. local:U123"),
+    label: Optional[OrganizationUnitLabel] = typer.Option(
+        None, "--type", help="Only organisation units with this label"),
+    as_json: bool = typer.Option(False, "--json", help="Print JSON instead of a table")
+):
+    """
+    Find organisation units, internal or external, by name, acronym or identifier.
+    """
+
+    @with_app_lifecycle
+    async def _find():
+        service = OrganizationUnitService()
+        if reference:
+            return await service.find_structures_by_identifier(
+                reference.identifier_type, reference.identifier_value, label=label)
+        return await service.find_structures_by_label(
+            name=name, acronym=acronym, label=label)
+
+    with exit_on_refusal():
+        if sum(bool(value and value.strip()) for value in (name, acronym, identifier)) != 1:
+            raise ValueError("Give one of --name, --acronym or --identifier")
+        reference = AgentReference.from_identifier(identifier) if identifier else None
+        structures = asyncio.run(_find())
+
+    if as_json:
+        echo_json([structure.model_dump(mode="json") for structure in structures])
+        return
+    echo_table(["uid", "type", "external", "long labels", "short labels", "identifiers"], [
+        [structure.uid, structure.type, "external" if structure.external else "",
+         format_labels(structure.long_labels), format_labels(structure.short_labels),
+         ", ".join(f"{item.type}:{item.value}" for item in structure.identifiers)]
+        for structure in structures])
+
 
 @structure_cli.command()
 def dispatch_event(

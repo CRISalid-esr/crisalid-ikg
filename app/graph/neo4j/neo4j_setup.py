@@ -5,7 +5,9 @@ from neo4j.exceptions import DatabaseError
 from app.config import get_app_settings
 from app.graph.generic.setup import Setup
 from app.graph.neo4j.neo4j_connexion import Neo4jConnexion
+from app.graph.neo4j.responsibility_position_dao import ResponsibilityPositionDAO
 from app.graph.neo4j.utils import load_query
+from app.services.responsibilities.position_configuration import load_configured_positions
 
 
 class Neo4jSetup(Setup[AsyncDriver]):
@@ -20,6 +22,8 @@ class Neo4jSetup(Setup[AsyncDriver]):
             async with driver.session() as session:
                 await session.write_transaction(self._add_embeddable_label_to_existing_nodes)
             await self._create_embeddable_vector_index(driver)
+            async with driver.session() as session:
+                await session.execute_write(self._load_responsibility_positions)
 
     @classmethod
     async def _create_constraints(cls, tx: AsyncManagedTransaction):
@@ -57,6 +61,7 @@ class Neo4jSetup(Setup[AsyncDriver]):
         await cls._create_organization_unit_generic_type_index(tx)
         await cls._create_organization_unit_national_type_index(tx)
         await cls._create_project_constraints(tx)
+        await cls._create_responsibility_constraints(tx)
 
         if settings.neo4j_edition == "community":
             return
@@ -567,6 +572,33 @@ class Neo4jSetup(Setup[AsyncDriver]):
             except DatabaseError as e:
                 logger.error("Error creating {} unique constraint: {}", label, e)
                 raise e
+
+    @staticmethod
+    async def _create_responsibility_constraints(tx: AsyncManagedTransaction):
+        for name, label, key in (
+                ("responsibility_uid_unique", "Responsibility", "uid"),
+                ("responsibility_position_code_unique", "ResponsibilityPosition", "code"),
+        ):
+            query = (
+                f"CREATE CONSTRAINT {name} IF NOT EXISTS "
+                f"FOR (r:{label}) REQUIRE r.{key} IS UNIQUE"
+            )
+            try:
+                await tx.run(query=query)
+            except DatabaseError as e:
+                logger.error("Error creating {} unique constraint: {}", label, e)
+                raise e
+
+    @staticmethod
+    async def _load_responsibility_positions(tx: AsyncManagedTransaction):
+        """
+        Load the configured positions if the graph has none. Later changes to the
+        configuration are applied by `responsibilities positions refresh` only: this setup
+        also runs before each CLI command, possibly with an older configuration file.
+        """
+        if await ResponsibilityPositionDAO.any_position_exists(tx):
+            return
+        await ResponsibilityPositionDAO.merge_positions(tx, load_configured_positions())
 
     _EMBEDDABLE_TYPES = [
         "organization_long_label",
