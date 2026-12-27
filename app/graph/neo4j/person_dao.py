@@ -1,3 +1,4 @@
+import re
 from typing import Tuple, NamedTuple
 
 from loguru import logger
@@ -12,6 +13,7 @@ from app.graph.neo4j.neo4j_connexion import Neo4jConnexion
 from app.graph.neo4j.neo4j_dao import Neo4jDAO
 from app.graph.neo4j.utils import load_query
 from app.models.agent_identifiers import PersonIdentifier
+from app.models.lookups.agent_summaries import PersonSummary
 from app.models.employments import Employment
 from app.models.identifier_types import PersonIdentifierType
 from app.models.memberships import Membership
@@ -137,6 +139,64 @@ class PersonDAO(Neo4jDAO):
                     if record is not None:
                         return PersonDAO._hydrate(record)
                     return None
+
+    @handle_database_errors
+    async def find_all_by_identifier(self, identifier_type: PersonIdentifierType,
+                                     identifier_value: str) -> list[PersonSummary]:
+        """
+        Find every person, internal or external, having an identifier
+
+        :param identifier_type: identifier type
+        :param identifier_value: identifier value
+        :return: summaries of the matching persons
+        """
+        return await self._find_summaries("find_person_uids_by_identifier",
+                                          identifier_type=identifier_type.value,
+                                          identifier_value=identifier_value)
+
+    @handle_database_errors
+    async def find_internal_by_name(self, name: str) -> list[PersonSummary]:
+        """
+        Find the internal persons whose display name, or a variant, has all words of a name
+
+        :param name: free text
+        :return: summaries of the matching persons, best matches first
+        """
+        # Lowercase, so that AND, OR and NOT are words and not operators
+        words = [re.sub(r'([+\-&|!(){}\[\]^"~*?:\\/<>=])', r"\\\1", word)
+                 for word in name.lower().split()]
+        if not words:
+            return []
+        return await self._find_summaries("find_internal_person_uids_by_name",
+                                          query=" ".join(f"+{word}" for word in words))
+
+    @handle_database_errors
+    async def get_summary(self, uid: str) -> PersonSummary | None:
+        """
+        :param uid: person uid
+        :return: summary of the person, or None if there is none
+        """
+        async with Neo4jConnexion().get_driver() as driver:
+            async with driver.session() as session:
+                summaries = await session.execute_read(self._get_summaries_transaction, [uid])
+                return summaries[0] if summaries else None
+
+    async def _find_summaries(self, uids_query: str, **parameters) -> list[PersonSummary]:
+        async def _transaction(tx: AsyncManagedTransaction) -> list[PersonSummary]:
+            # run takes the Cypher text as its own `query` argument, hence the dictionary
+            result = await tx.run(load_query(uids_query), parameters)
+            uids = [record["uid"] async for record in result]
+            return await self._get_summaries_transaction(tx, uids)
+
+        async with Neo4jConnexion().get_driver() as driver:
+            async with driver.session() as session:
+                return await session.execute_read(_transaction)
+
+    @staticmethod
+    async def _get_summaries_transaction(tx: AsyncManagedTransaction,
+                                         uids: list[str]) -> list[PersonSummary]:
+        result = await tx.run(load_query("get_person_summaries"), uids=uids)
+        return [PersonSummary(**record.data()) async for record in result]
 
     @handle_database_errors
     async def get_person_uid_by_source_person_uid(self, source_person_uid: str,

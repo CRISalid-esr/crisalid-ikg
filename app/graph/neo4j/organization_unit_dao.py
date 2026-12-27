@@ -1,6 +1,6 @@
 # pylint: disable=duplicate-code
 from loguru import logger
-from neo4j import AsyncSession
+from neo4j import AsyncManagedTransaction, AsyncSession
 
 from app.errors.conflict_error import ConflictError
 from app.errors.database_error import handle_database_errors
@@ -8,7 +8,9 @@ from app.errors.not_found_error import NotFoundError
 from app.graph.neo4j.neo4j_connexion import Neo4jConnexion
 from app.graph.neo4j.neo4j_dao import Neo4jDAO
 from app.graph.neo4j.utils import load_query
+from app.models.lookups.agent_summaries import OrganizationUnitSummary
 from app.models.identifier_types import OrganizationIdentifierType
+from app.models.organization_types import OrganizationUnitLabel
 from app.models.organization_unit import (
     AdministrativeUnit,
     DoctoralSchool,
@@ -93,6 +95,88 @@ class OrganizationUnitDAO(Neo4jDAO):
                     if record:
                         return self._hydrate(record)
                     return None
+
+    @handle_database_errors
+    async def find_all_by_identifier(
+        self,
+        identifier_type: OrganizationIdentifierType,
+        identifier_value: str,
+        label: OrganizationUnitLabel | None = None,
+    ) -> list[OrganizationUnitSummary]:
+        """
+        Find every OrganizationUnit, internal or external, having an identifier,
+        optionally restricted to a Neo4j label.
+        """
+        return await self._find_summaries(
+            "find_organization_unit_uids_by_identifier",
+            identifier_type=identifier_type.value,
+            identifier_value=identifier_value,
+            label=label.value if label else None,
+        )
+
+    @handle_database_errors
+    async def find_all_by_label(
+        self,
+        name: str | None = None,
+        acronym: str | None = None,
+        label: OrganizationUnitLabel | None = None,
+    ) -> list[OrganizationUnitSummary]:
+        """
+        Find every OrganizationUnit, internal or external, by part of a long or short
+        label (name) or by whole short label (acronym), ignoring case, optionally
+        restricted to a Neo4j label.
+        """
+        return await self._find_summaries(
+            "find_organization_unit_uids_by_label",
+            name=name,
+            acronym=acronym,
+            label=label.value if label else None,
+        )
+
+    @handle_database_errors
+    async def get_summary(self, uid: str) -> OrganizationUnitSummary | None:
+        """Retrieve the summary of an OrganizationUnit by its uid."""
+        async with Neo4jConnexion().get_driver() as driver:
+            async with driver.session() as session:
+                summaries = await session.execute_read(
+                    self._get_summaries_transaction, [uid]
+                )
+                return summaries[0] if summaries else None
+
+    async def _find_summaries(
+        self, uids_query: str, **parameters
+    ) -> list[OrganizationUnitSummary]:
+        async def _transaction(tx: AsyncManagedTransaction):
+            result = await tx.run(load_query(uids_query), parameters)
+            uids = [record["uid"] async for record in result]
+            return await self._get_summaries_transaction(tx, uids)
+
+        async with Neo4jConnexion().get_driver() as driver:
+            async with driver.session() as session:
+                return await session.execute_read(_transaction)
+
+    @classmethod
+    async def _get_summaries_transaction(
+        cls, tx: AsyncManagedTransaction, uids: list[str]
+    ) -> list[OrganizationUnitSummary]:
+        result = await tx.run(load_query("get_organization_unit_summaries"), uids=uids)
+        return [
+            OrganizationUnitSummary(
+                **record.data(), type=cls._most_specific_label(record["node_labels"])
+            )
+            async for record in result
+        ]
+
+    @staticmethod
+    def _most_specific_label(node_labels: list[str]) -> str:
+        general = (OrganizationUnitLabel.ORGANIZATION_UNIT, OrganizationUnitLabel.UNIT)
+        specific = [
+            label.value for label in OrganizationUnitLabel
+            if label not in general and label.value in node_labels
+        ]
+        if specific:
+            return specific[0]
+        return next(label.value for label in reversed(general) if label.value in node_labels)
 
     @handle_database_errors
     async def get(self, uid: str) -> OrganizationUnit | None:
@@ -262,26 +346,26 @@ class OrganizationUnitDAO(Neo4jDAO):
 
     @staticmethod
     def _get_labels(org_unit: OrganizationBase) -> list[str]:
-        labels = ["OrganizationUnit"]
+        labels = [OrganizationUnitLabel.ORGANIZATION_UNIT]
         if isinstance(org_unit, ResearchUnit):
-            labels += ["Unit", "ResearchUnit"]
+            labels += [OrganizationUnitLabel.UNIT, OrganizationUnitLabel.RESEARCH_UNIT]
         elif isinstance(org_unit, SupportUnit):
-            labels += ["Unit", "SupportUnit"]
+            labels += [OrganizationUnitLabel.UNIT, OrganizationUnitLabel.SUPPORT_UNIT]
         elif isinstance(org_unit, AdministrativeUnit):
-            labels += ["Unit", "AdministrativeUnit"]
+            labels += [OrganizationUnitLabel.UNIT, OrganizationUnitLabel.ADMINISTRATIVE_UNIT]
         elif isinstance(org_unit, TeachingUnit):
-            labels += ["Unit", "TeachingUnit"]
+            labels += [OrganizationUnitLabel.UNIT, OrganizationUnitLabel.TEACHING_UNIT]
         elif isinstance(org_unit, Institution):
-            labels.append("Institution")
+            labels.append(OrganizationUnitLabel.INSTITUTION)
         elif isinstance(org_unit, InstitutionSubdivision):
-            labels.append("InstitutionSubdivision")
+            labels.append(OrganizationUnitLabel.INSTITUTION_SUBDIVISION)
         elif isinstance(org_unit, DoctoralSchool):
-            labels.append("DoctoralSchool")
+            labels.append(OrganizationUnitLabel.DOCTORAL_SCHOOL)
         elif isinstance(org_unit, UnitSubdivision):
-            labels.append("UnitSubdivision")
+            labels.append(OrganizationUnitLabel.UNIT_SUBDIVISION)
         elif isinstance(org_unit, Team):
-            labels.append("Team")
-        return labels
+            labels.append(OrganizationUnitLabel.TEAM)
+        return [label.value for label in labels]
 
     @staticmethod
     def _get_node_properties(org_unit: OrganizationBase) -> dict:

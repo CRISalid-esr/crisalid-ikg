@@ -3,9 +3,11 @@ from typing import Any
 from loguru import logger
 
 from app.amqp.abstract_amqp_message_factory import AbstractAMQPMessageFactory
+from app.amqp.responsibility_payload import serialize_responsibility
 from app.errors.database_error import DatabaseError
 from app.models.organization_unit import UnitBase
 from app.services.organizations.organization_unit_service import OrganizationUnitService
+from app.services.responsibilities.responsibility_service import ResponsibilityService
 
 
 class AMQPStructureEventMessageFactory(AbstractAMQPMessageFactory):
@@ -32,6 +34,8 @@ class AMQPStructureEventMessageFactory(AbstractAMQPMessageFactory):
         service = OrganizationUnitService()
         try:
             structure = await service.get_structure_by_uid(structure_uid)
+            responsibilities = await (
+                ResponsibilityService().get_responsibilities_in_organization(structure_uid))
         except DatabaseError as e:
             logger.error("Error fetching structure {}: {} while building AMQP message payload",
                          structure_uid, e)
@@ -68,6 +72,11 @@ class AMQPStructureEventMessageFactory(AbstractAMQPMessageFactory):
             "addresses": [cls._serialize_address(addr) for addr in structure.addresses],
             "electronical_addresses": [
                 {"uri": ea.uri} for ea in structure.electronical_addresses
+            ],
+            "responsibilities": [
+                serialize_responsibility(responsibility)
+                | {"person_uid": responsibility.person.uid}
+                for responsibility in responsibilities
             ],
         }
 
