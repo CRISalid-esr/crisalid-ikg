@@ -30,3 +30,9 @@ schema: spec-driven
 #     archive:
 #       guidance:
 #         - Summarize the archive outcome before finishing
+
+operations:
+  apply:
+    guidance:
+      - Before changing any file, check the git branch as AGENTS.md requires - a clean dev-main, or a feature branch named after this change. Otherwise stop.
+      - Commit only when the user asks. Never push.
