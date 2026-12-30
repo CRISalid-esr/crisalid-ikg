@@ -161,7 +161,7 @@ Schema setup runs once at startup via `Neo4jSetup.run()` (called from `setup_gra
 Constraints are split into two tiers controlled by the `neo4j_edition` setting (default: `"community"`):
 
 - **Community** — uniqueness constraints on `uid` for every node type (`Person`, `Document`, `SourceRecord`, `ResearchUnit`, `Institution`, `Journal`, `Concept`, …), composite uniqueness on identifier `(type, value)` pairs, and uniqueness on `Literal (value, language, type)`.
-- **Enterprise only** — additionally: `NOT NULL` constraints on `AgentIdentifier.type` and `.value`; relationship uniqueness constraints on `HAS_NAME` and `REPRESENTED_BY` edges.
+- **Enterprise only** — additionally: `NOT NULL` constraints on `AgentIdentifier.type` and `.value`.
 
 When adding a new node type or identifier type, a corresponding `CREATE CONSTRAINT` method must be added to `Neo4jSetup` and called from `_create_constraints`.
 
