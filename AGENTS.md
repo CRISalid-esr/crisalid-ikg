@@ -1,6 +1,17 @@
 # AGENTS.md
 @AGENTS.local.md
 
+## Git branches
+
+- All development starts from a clean `dev-main`: no uncommitted change.
+- The work itself is done on a feature branch created from `dev-main`, never directly on `dev-main` or `main`.
+- Before changing anything, check the current branch. Go on only in two cases:
+  - you are on a clean `dev-main`: create the feature branch, then work on it;
+  - you are on a feature branch whose name matches the work at hand.
+- In any other case, **stop** and ask the user: another branch, a feature branch about something else, a `dev-main` that is not clean.
+- Commit only when the user tells you to.
+- Never push. The user pushes and opens the pull request.
+
 ## Git commits
 
 - Commit messages must be short and to the point. A short bullet lists, no detailed explanations.
