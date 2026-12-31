@@ -87,11 +87,11 @@ class AgentIdentifierService:
         Compare two lists of agent identifiers to check identity
         :param identifiers_1:
         :param identifiers_2:
-        :return:
+        :return: True if both lists hold the same identifiers, flags included, in any order
         """
-        identifiers_1 = sorted(identifiers_1, key=lambda x: str(x.type))
-        identifiers_2 = sorted(identifiers_2, key=lambda x: str(x.type))
-        return identifiers_1 != identifiers_2
+        identifiers_1 = sorted(identifiers_1, key=lambda x: (str(x.type), x.value))
+        identifiers_2 = sorted(identifiers_2, key=lambda x: (str(x.type), x.value))
+        return identifiers_1 == identifiers_2
 
     @classmethod
     def _get_identifier_order(cls, entity_cls) -> List[AgentIdentifierType]:

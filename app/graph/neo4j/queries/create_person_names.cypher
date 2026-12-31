@@ -1,23 +1,24 @@
 MATCH (p:Person {uid: $person_uid})
-UNWIND $names AS name
-CREATE (pn:PersonName)
 
-WITH p, pn, name
-UNWIND name.first_names AS first_name
-MERGE (fn:Literal {
-  value:    trim(first_name.value),
-  language: coalesce(nullif(trim(first_name.language), ''), 'und'),
-  type:     'person_first_name'
-})
-MERGE (pn)-[:HAS_FIRST_NAME]->(fn)
+FOREACH (name IN $names |
+  CREATE (pn:PersonName)
+  CREATE (p)-[:HAS_NAME]->(pn)
 
-WITH p, pn, name
-UNWIND name.last_names AS last_name
-MERGE (ln:Literal {
-  value:    trim(last_name.value),
-  language: coalesce(nullif(trim(last_name.language), ''), 'und'),
-  type:     'person_last_name'
-})
-MERGE (pn)-[:HAS_LAST_NAME]->(ln)
+  FOREACH (first_name IN name.first_names |
+    MERGE (fn:Literal {
+      value:    trim(first_name.value),
+      language: coalesce(nullif(trim(first_name.language), ''), 'und'),
+      type:     'person_first_name'
+    })
+    MERGE (pn)-[:HAS_FIRST_NAME]->(fn)
+  )
 
-MERGE (p)-[:HAS_NAME]->(pn);
+  FOREACH (last_name IN name.last_names |
+    MERGE (ln:Literal {
+      value:    trim(last_name.value),
+      language: coalesce(nullif(trim(last_name.language), ''), 'und'),
+      type:     'person_last_name'
+    })
+    MERGE (pn)-[:HAS_LAST_NAME]->(ln)
+  )
+)

@@ -84,7 +84,7 @@ Outbound events are published by AMQP message factories, triggered by blinker si
 
 `app/signals.py` defines named **blinker** signals for every entity lifecycle:
 
-- `person_created`, `person_updated`, `person_unchanged`, `person_deleted`, `person_identifiers_updated`
+- `person_created`, `person_updated`, `person_unchanged`, `person_deleted`
 - `structure_created/updated/unchanged/deleted`, `institution_created/updated/unchanged/deleted`
 - `document_created/updated/unchanged/deleted`, `document_created_from_sources`, `document_sources_changed`
 - `source_record_created/updated`, `source_journal_created/updated/unchanged/deleted`
@@ -102,6 +102,15 @@ Signal handlers are registered at startup in `CrisalidIKG.__init__` (app/crisali
 Person and structure event payloads have a `responsibilities` list in their `fields`: `uid`, `start_date`, `end_date`, `source`, `position` (`code`, `generic_code`, `local_code`, `category`, `labels`), `labels`, and the uid of the other end (`organization_uid` in person events, `person_uid` in structure events). It holds past, current and future responsibilities, and only those directly on the structure. **No event is sent when a responsibility starts or ends by the passing of time: clients must evaluate the dates themselves, in particular before granting access.**
 
 Person and structure event payloads also have a `public_id` key in their `fields`, in every event including `deleted`. It is `null` for external persons and units.
+
+When an existing person is saved (`PeopleService.update_person` and `create_or_update_person`), exactly one person event is sent, in batch mode:
+
+- `updated` if the person stored in the graph differs after the save: display name and its variants, names, identifiers with their flags, memberships, employments with their position, `external` or `public_id`. The order of lists does not count;
+- `unchanged` otherwise, even if the received data differs from what is stored: dates of memberships and employments, for instance, are received but not stored.
+
+`PersonDAO` locks the person, reads it before and after the writes in the same transaction, and reports `person_changed`. Never compare with the received data to choose the action.
+
+Harvesting is a separate decision: `update_person` sends `publications_to_be_updated` only if the received identifiers, flags included, differ from the stored ones (`identifiers_changed`), whatever the action of the event. `create_or_update_person`, used for directory messages of type `unchanged`, never requests a harvest for an existing person.
 
 Signals decouple processors from downstream business logic and allow multiple independent reactions to the same event.
 
