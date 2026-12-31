@@ -10,6 +10,7 @@ from app.models.people import Person
 from app.services.organizations.institution_service import InstitutionService
 from app.services.people.people_service import PeopleService
 from app.signals import publications_to_be_updated
+from tests.identifier_graph_helpers import force_link_identifier
 
 
 async def test_create_person(
@@ -424,27 +425,28 @@ async def test_add_identifier_idref_never_authenticated(
     assert idref_identifier.authentication_date is None
 
 
-async def test_add_identifier_existing_type_rejected(
+async def test_add_identifier_existing_type_overrides_unconfirmed(
         persisted_person_a_pydantic_model: Person  # pylint: disable=unused-argument
 ) -> None:
     """
-    Given an existing person with an orcid identifier
-    When another orcid is added
-    Then the add is rejected (remove before add) and the existing identifier is unchanged
+    Given an existing person with an unconfirmed orcid identifier
+    When another orcid is added from SoVisu+
+    Then the existing identifier is replaced by the new one (validated)
     """
     person_uid = "local-jdoe@univ-domain.edu"
     timestamp = "2025-08-26T06:17:28.243Z"
     service = PeopleService()
 
-    with pytest.raises(ValueError):
-        await service.add_identifier(person_uid, PersonIdentifierType.ORCID.value,
-                                     "0000-0001-2345-4321", False, timestamp)
+    await service.add_identifier(person_uid, PersonIdentifierType.ORCID.value,
+                                 "0000-0001-2345-4321", False, timestamp)
 
     person = await service.get_person(person_uid)
-    orcid_identifier = _get_identifier(person, PersonIdentifierType.ORCID)
-    assert orcid_identifier.value == "0000-0001-2345-6789"
-    assert orcid_identifier.validated is False
-    assert orcid_identifier.authenticated is False
+    orcid_identifiers = [identifier for identifier in person.identifiers
+                         if identifier.type == PersonIdentifierType.ORCID]
+    assert len(orcid_identifiers) == 1
+    assert orcid_identifiers[0].value == "0000-0001-2345-4321"
+    assert orcid_identifiers[0].validated is True
+    assert orcid_identifiers[0].authenticated is False
 
 
 async def test_add_identifier_detaches_external_owner(
@@ -642,11 +644,9 @@ async def test_remove_identifier_shared_node_preserved(
         identifiers=[]
     )
     await service.create_person(external_person)
-    factory = AbstractDAOFactory().get_dao_factory("neo4j")
-    person_dao = factory.get_dao(Person)
-    await person_dao.add_person_identifiers(
-        external_person.uid,
-        [{"type": PersonIdentifierType.ORCID.value, "value": orcid_value}])
+    # legacy state: the same node active for both persons
+    await force_link_identifier(external_person.uid, PersonIdentifierType.ORCID.value,
+                                orcid_value)
 
     await service.remove_identifier(person_uid, PersonIdentifierType.ORCID.value,
                                     orcid_value)

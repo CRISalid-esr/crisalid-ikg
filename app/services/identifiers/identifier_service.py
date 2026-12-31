@@ -81,17 +81,17 @@ class AgentIdentifierService:
         raise ValueError(f"No identifier type defined for {entity_cls.__name__}.")
 
     @staticmethod
-    def identifiers_are_identical(identifiers_1: list[AgentIdentifier],
-                                  identifiers_2: list[AgentIdentifier]) -> bool:
+    def identifier_values_differ(identifiers_1: list[AgentIdentifier],
+                                 identifiers_2: list[AgentIdentifier]) -> bool:
         """
-        Compare two lists of agent identifiers to check identity
+        Compare two lists of agent identifiers on their (type, value) pairs only
+        (validation / authentication flags are ignored)
         :param identifiers_1:
         :param identifiers_2:
-        :return:
+        :return: True if the two lists do not carry the same (type, value) pairs
         """
-        identifiers_1 = sorted(identifiers_1, key=lambda x: str(x.type))
-        identifiers_2 = sorted(identifiers_2, key=lambda x: str(x.type))
-        return identifiers_1 != identifiers_2
+        return ({(str(identifier.type), identifier.value) for identifier in identifiers_1}
+                != {(str(identifier.type), identifier.value) for identifier in identifiers_2})
 
     @classmethod
     def _get_identifier_order(cls, entity_cls) -> List[AgentIdentifierType]:

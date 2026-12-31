@@ -14,6 +14,7 @@ from app.services.changes.change_service import ChangeService
 from app.services.changes.processors.document_contributions_change_processor import \
     DocumentContributionsChangeProcessor
 from app.services.people.people_service import PeopleService
+from tests.identifier_graph_helpers import force_link_identifier
 
 AUT = "http://id.loc.gov/vocabulary/relators/aut"
 CTB = "http://id.loc.gov/vocabulary/relators/ctb"
@@ -358,7 +359,8 @@ async def test_clear_shared_identifiers_detaches_external_edge(
                       external=True, identifiers=[])
     await person_dao.create(external)
     # simulate the bug: link the internal person's identifier onto the external person
-    await person_dao.add_person_identifiers(external.uid, [shared_id])
+    # (the contributions path no longer does it, so bypass it)
+    await force_link_identifier(external.uid, shared_id["type"], shared_id["value"])
 
     service = PeopleService()
     rows = await service.find_external_internal_shared_identifiers()
