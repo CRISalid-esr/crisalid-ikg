@@ -17,6 +17,7 @@ from app.models.journal import Journal
 from app.models.organization_unit import OrganizationBase
 from app.models.people import Person
 from app.models.projects.project_event import ProjectNodeMessage
+from app.models.public_identifiers.public_identifier import PublicIdentifier
 from app.models.responsibilities import Responsibility
 from app.models.responsibility_positions import ResponsibilityPosition
 from app.models.source_journal import SourceJournal
@@ -51,6 +52,7 @@ class Neo4jDAOFactory(DAOFactory):
             Journal: "app.graph.neo4j.journal_dao.JournalDAO",
             Change: "app.graph.neo4j.change_dao.ChangeDAO",
             ProjectNodeMessage: "app.graph.neo4j.project_dao.ProjectDAO",
+            PublicIdentifier: "app.graph.neo4j.public_identifier_dao.PublicIdentifierDAO",
             Responsibility: "app.graph.neo4j.responsibility_dao.ResponsibilityDAO",
             ResponsibilityPosition:
                 "app.graph.neo4j.responsibility_position_dao.ResponsibilityPositionDAO",

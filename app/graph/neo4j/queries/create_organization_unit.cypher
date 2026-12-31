@@ -1,4 +1,8 @@
 CALL apoc.create.node($labels, $properties) YIELD node AS org
+SET org.public_id = CASE
+  WHEN coalesce(org.external, false) THEN org.public_id
+  ELSE coalesce(org.public_id, randomUUID())
+END
 WITH org
 
 FOREACH (sl IN $short_labels |
@@ -46,4 +50,4 @@ FOREACH (i IN $identifiers |
   MERGE (org)-[:HAS_IDENTIFIER]->(ai)
 )
 
-RETURN org.uid AS uid
+RETURN org.uid AS uid, org.public_id AS public_id

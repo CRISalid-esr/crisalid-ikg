@@ -314,6 +314,51 @@ The command sets the shared state aside, fully recomputes every document affilia
 
 Always pass `--batch-size 1`. With larger batches, documents recomputed concurrently that share co-authors deadlock on their source people clusters and fail.
 
+### Public identifiers of persons and structures
+
+Internal persons and organization units have a `public_id`, an opaque UUID that can be published in place of their `uid`, which contains a local identifier. New nodes get one automatically. Nodes created by earlier versions need the commands below.
+
+#### First deployment
+
+Once the new version is deployed and has started:
+
+```bash
+# give an identifier to existing nodes; can be run again safely
+APP_ENV=DEV python -m app.cli public-ids assign
+# exits with status 1 if any is still missing
+APP_ENV=DEV python -m app.cli public-ids check
+# assign sends no event: send the identifiers to clients
+APP_ENV=DEV python -m app.cli people dispatch-all updated
+APP_ENV=DEV python -m app.cli structures dispatch-all updated
+# keep a copy, needed if the graph is ever rebuilt
+APP_ENV=DEV python -m app.cli public-ids export --output public_ids.csv
+```
+
+If an earlier version was still running during the deployment, run `assign` again.
+
+> **The export file is confidential**: it links each public identifier to a local one. Only its owner can read it. Store it in a safe place, never commit it, and never send it to a third party.
+
+#### Rebuilding the graph
+
+Nodes created in an empty graph get new, temporary identifiers. **Restore the original ones before exposing the graph to clients**, otherwise the temporary ones become public.
+
+1. Before the rebuild, run `public-ids export` to a new file.
+2. Rebuild the graph: persons and structures must be there again.
+3. Restore the identifiers, check them, and dispatch the events:
+
+```bash
+# report what would change; writes nothing
+APP_ENV=DEV python -m app.cli public-ids import public_ids.csv --replace --dry-run
+APP_ENV=DEV python -m app.cli public-ids import public_ids.csv --replace
+APP_ENV=DEV python -m app.cli public-ids check
+APP_ENV=DEV python -m app.cli people dispatch-all updated
+APP_ENV=DEV python -m app.cli structures dispatch-all updated
+```
+
+All values are written together or not at all. The dry run cannot detect a value of the file held by a node absent from the file: the import then fails and changes nothing. Nodes of the file that are not in the graph are only reported. Nodes that have become external are refused, and the command exits with status 1.
+
+Keep the original file after the rebuild: a new export lacks the persons who have left. If one of them comes back, import the original file again with `--replace`.
+
 ### Project and dependencies installation
 
 

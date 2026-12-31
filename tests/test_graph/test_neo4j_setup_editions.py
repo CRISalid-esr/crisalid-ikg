@@ -28,5 +28,7 @@ async def test_not_null_constraints_depend_on_edition(edition: str, expected: bo
     """
     queries = await _constraint_queries(edition)
     assert "person_uid_unique" in queries
+    assert "person_public_id_unique" in queries
+    assert "organization_unit_public_id_unique" in queries
     for name in ENTERPRISE_CONSTRAINTS:
         assert (name in queries) is expected

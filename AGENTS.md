@@ -101,6 +101,8 @@ Signal handlers are registered at startup in `CrisalidIKG.__init__` (app/crisali
 
 Person and structure event payloads have a `responsibilities` list in their `fields`: `uid`, `start_date`, `end_date`, `source`, `position` (`code`, `generic_code`, `local_code`, `category`, `labels`), `labels`, and the uid of the other end (`organization_uid` in person events, `person_uid` in structure events). It holds past, current and future responsibilities, and only those directly on the structure. **No event is sent when a responsibility starts or ends by the passing of time: clients must evaluate the dates themselves, in particular before granting access.**
 
+Person and structure event payloads also have a `public_id` key in their `fields`, in every event including `deleted`. It is `null` for external persons and units.
+
 Signals decouple processors from downstream business logic and allow multiple independent reactions to the same event.
 
 ### HTTP surface
@@ -124,6 +126,7 @@ structures   — dispatch_event, dispatch_all, find
 documents    — recompute_metadata, dispatch_event, repair-shared-authority-state
 source_records / source_journals — maintenance commands
 responsibilities — create, update, delete, show, list, positions list, positions refresh
+public-ids   — assign, check, export, import
 ```
 
 CLI commands bootstrap the full app lifecycle (`@with_app_lifecycle` decorator initialises Neo4j and AMQP connections) and then manually fire signals or call services. This is the main tool for admin and testing operations.
@@ -152,6 +155,19 @@ python -m app.cli responsibilities positions refresh              # apply the co
 
 A refused operation prints its reason on the standard error and exits with status 1. If a responsibility is written but one of its events raises an error, the command exits with status 2 and prints the `dispatch-event` commands that send it again. Do not run `create` again in that case. Failures the AMQP publisher only logs do not change the exit status.
 
+The `public-ids` group manages the public identifiers of internal persons and organization units (see "Public identifiers" below, and `README.md` for the deployment and rebuild procedures):
+
+```bash
+python -m app.cli public-ids assign --dry-run                     # count missing ones
+python -m app.cli public-ids assign --label Person --batch-size 500
+python -m app.cli public-ids check                                # status 1 if any is missing
+python -m app.cli public-ids export --output public_ids.csv       # confidential file
+python -m app.cli public-ids import public_ids.csv --dry-run
+python -m app.cli public-ids import public_ids.csv --replace      # after a rebuild
+```
+
+`import` writes all accepted values in one transaction, and exits with status 1 if it refused any. These commands send no event: run `people dispatch-all updated` and `structures dispatch-all updated` after `assign` or `import`.
+
 ### Neo4j setup
 
 Schema setup runs once at startup via `Neo4jSetup.run()` (called from `setup_graph()` in `crisalid_ikg.py`). It creates all constraints inside a single write transaction using `CREATE CONSTRAINT IF NOT EXISTS`, so it is safe to run on every restart.
@@ -160,7 +176,7 @@ Schema setup runs once at startup via `Neo4jSetup.run()` (called from `setup_gra
 
 Constraints are split into two tiers controlled by the `neo4j_edition` setting (default: `"community"`):
 
-- **Community** — uniqueness constraints on `uid` for every node type (`Person`, `Document`, `SourceRecord`, `ResearchUnit`, `Institution`, `Journal`, `Concept`, …), composite uniqueness on identifier `(type, value)` pairs, and uniqueness on `Literal (value, language, type)`.
+- **Community** — uniqueness constraints on `uid` for every node type (`Person`, `Document`, `SourceRecord`, `ResearchUnit`, `Institution`, `Journal`, `Concept`, …), uniqueness on the `public_id` of `Person` and `OrganizationUnit`, composite uniqueness on identifier `(type, value)` pairs, and uniqueness on `Literal (value, language, type)`.
 - **Enterprise only** — additionally: `NOT NULL` constraints on `AgentIdentifier.type` and `.value`.
 
 When adding a new node type or identifier type, a corresponding `CREATE CONSTRAINT` method must be added to `Neo4jSetup` and called from `_create_constraints`.
@@ -224,6 +240,7 @@ Non-embeddable types (e.g. `person_first_name`, `person_last_name`) never receiv
 
 - All I/O (Neo4j, AMQP, HTTP clients) is **async/await**.
 - Pydantic models are defined in `app/models/`; they are the only way data travels between layers.
+- Keep the top level of `app/models/` clean: its Pydantic models match Neo4j nodes. Utility models that do not (search criteria, summaries, reports, import rows…) go in a subdirectory, e.g. `lookups/` or `public_identifiers/`.
 - Settings are environment-specific subclasses in `app/settings/`; selected via `APP_ENV`.
 - Elasticsearch indexing is optional (`es_enabled` setting) and is secondary to the graph.
 
@@ -247,6 +264,7 @@ Research structures are stored as **OrganizationUnit** nodes. Every such node ca
 
 Each OrganizationUnit node stores:
 - `uid` — primary key (e.g. `local-U123`)
+- `public_id` — public identifier, internal units only (see "Public identifiers")
 - `generic_type`, `national_type` — classification enums
 - Labels (**HAS_LONG_LABEL**, **HAS_SHORT_LABEL**, **HAS_LOCAL_TYPE** → `Literal` nodes)
 - Descriptions (**HAS_DESCRIPTION** → `TextLiteral` nodes)
@@ -260,7 +278,7 @@ Inter-structure relationships:
 
 **Person** nodes are built from the institution's own people registry (`external: False`) or discovered as co-authors of publications (`external: True`).
 
-Internal persons are linked to:
+Internal persons have a `public_id` (see "Public identifiers"). They are linked to:
 - Research structures via **MEMBER_OF** → `OrganizationUnit` (`:ResearchUnit` label)
 - Employing institutions via **EMPLOYED_AT** → `OrganizationUnit` (`:Institution` label); the relation carries an optional `position_code` property
 - Their published works via **HARVESTED_FOR** ← `SourceRecord`
@@ -268,6 +286,15 @@ Internal persons are linked to:
 Identifiers are stored as **AgentIdentifier** nodes linked by **HAS_IDENTIFIER**. Person names are stored as **PersonName** nodes linked by **HAS_NAME**, each PersonName having **HAS_FIRST_NAME** and **HAS_LAST_NAME** edges to **Literal** nodes.
 
 External persons (`external: True`) have only a `display_name` (and optionally `display_name_variants`); they carry no **MEMBER_OF** or **EMPLOYED_AT** relations — their affiliations appear only at the **Contribution** level (see below).
+
+### Public identifiers
+
+Every internal `Person` and `OrganizationUnit` has a `public_id`: a lowercase UUID version 4, unique by label, that can be published in place of the `uid`, which embeds a local identifier. A node is internal unless its `external` property is true.
+
+- It is assigned by the write queries in Cypher, once `external` is set. **Any new query that creates an internal person or unit, or makes one internal, must fill a missing `public_id`** with the same `CASE` expression as `create_person.cypher`.
+- It never changes. Only `public-ids import --replace` overwrites one.
+- It is never taken from a message or a request: DAOs do not pass the `public_id` of the object to queries, and overwrite it with the value returned by the graph. Never use it to match or merge nodes.
+- External nodes are given none. A person who was internal keeps theirs, but events send `null`.
 
 ### Source layer and documents
 

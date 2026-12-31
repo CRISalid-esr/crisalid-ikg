@@ -38,6 +38,9 @@ class Person(Agent[PersonIdentifierType]):
 
     uid: Optional[str] = None
 
+    # Assigned by the graph: DAOs overwrite any received value
+    public_id: Optional[str] = None
+
     display_name: str
 
     display_name_variants: Optional[List[str]] = []

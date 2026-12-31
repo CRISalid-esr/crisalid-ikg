@@ -62,6 +62,7 @@ class Neo4jSetup(Setup[AsyncDriver]):
         await cls._create_organization_unit_national_type_index(tx)
         await cls._create_project_constraints(tx)
         await cls._create_responsibility_constraints(tx)
+        await cls._create_public_id_constraints(tx)
 
         if settings.neo4j_edition == "community":
             return
@@ -558,6 +559,25 @@ class Neo4jSetup(Setup[AsyncDriver]):
                 await tx.run(query=query)
             except DatabaseError as e:
                 logger.error("Error creating {} unique constraint: {}", label, e)
+                raise e
+
+    @staticmethod
+    async def _create_public_id_constraints(tx: AsyncManagedTransaction):
+        """
+        Uniqueness of public identifiers. External nodes have none, which uniqueness allows.
+        """
+        for name, label in (
+                ("person_public_id_unique", "Person"),
+                ("organization_unit_public_id_unique", "OrganizationUnit"),
+        ):
+            query = (
+                f"CREATE CONSTRAINT {name} IF NOT EXISTS "
+                f"FOR (n:{label}) REQUIRE n.public_id IS UNIQUE"
+            )
+            try:
+                await tx.run(query=query)
+            except DatabaseError as e:
+                logger.error("Error creating {} public_id unique constraint: {}", label, e)
                 raise e
 
     @staticmethod

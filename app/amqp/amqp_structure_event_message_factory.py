@@ -44,6 +44,7 @@ class AMQPStructureEventMessageFactory(AbstractAMQPMessageFactory):
         payload: dict[str, Any] = {
             "generic_type": structure.generic_type.value,
             "uid": structure.uid,
+            "public_id": None if structure.external else structure.public_id,
             "national_type": structure.national_type.value if structure.national_type else None,
             "local_types": [cls._serialize_literal(lt) for lt in structure.local_types],
             "identifiers": [

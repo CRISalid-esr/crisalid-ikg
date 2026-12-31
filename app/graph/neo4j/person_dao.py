@@ -284,7 +284,7 @@ class PersonDAO(Neo4jDAO):
             raise ConflictError(f"Person with uid {person.uid} already exists")
         create_person_query = load_query("create_person")
         try:
-            await tx.run(
+            result = await tx.run(
                 create_person_query,
                 person_uid=person.uid,
                 display_name=person.display_name,
@@ -293,6 +293,7 @@ class PersonDAO(Neo4jDAO):
                 identifiers=[identifier.dict() for identifier in person.identifiers],
                 external=person.external
             )
+            person.public_id = (await result.single(strict=True))["public_id"]
         except ConstraintError as constraint_error:
             raise ConflictError(
                 f"Schema constraint violation while creating person {person}") from constraint_error
@@ -315,14 +316,14 @@ class PersonDAO(Neo4jDAO):
 
         if existing_person is None:
             raise NotFoundError(f"Person with uid {person.uid} does not exist")
-        update_person_query = load_query("update_person")
-        await tx.run(
-            update_person_query,
+        result = await tx.run(
+            load_query("update_person"),
             person_uid=person.uid,
             display_name=person.display_name,
             display_name_variants=person.display_name_variants,
             external=person.external
         )
+        person.public_id = (await result.single(strict=True))["public_id"]
         await tx.run(load_query("delete_person_names"),
                      person_uid=person.uid)
         await tx.run(
@@ -687,6 +688,7 @@ class PersonDAO(Neo4jDAO):
             )
         person = Person(
             uid=person_data["uid"],
+            public_id=person_data.get("public_id"),
             display_name=person_data.get("display_name"),
             display_name_variants=person_data.get("display_name_variants") or [],
             external=person_data.get("external", False),
