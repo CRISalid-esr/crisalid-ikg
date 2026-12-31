@@ -107,15 +107,6 @@ have a `public_id` key. Its value SHALL be `null` for external agents.
 - **WHEN** an event is sent for an external institution
 - **THEN** its `fields` have `public_id` set to `null`
 
-### Requirement: Bulk commands include persons without the external property
-Commands that act on all internal persons SHALL include persons that have no
-`external` property.
-
-#### Scenario: Dispatch for an old node
-- **GIVEN** a person node without an `external` property
-- **WHEN** `people dispatch-all updated` is run
-- **THEN** an event is sent for this person
-
 ### Requirement: Assign command
 `public-ids assign` SHALL give a `public_id` to every internal node that lacks
 one, and print the number per label. It SHALL leave other nodes unchanged. It

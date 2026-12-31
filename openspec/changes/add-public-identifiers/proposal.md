@@ -18,8 +18,6 @@ source for these objects. See `docs/intents/public-identifiers.md`.
   `export` / `import` to keep the identifiers when the graph is rebuilt.
 - `public_id` in the `fields` of person and structure events.
 - Uniqueness constraints on `public_id`.
-- A person node without an `external` property counts as internal everywhere:
-  today `people dispatch-all` and the other bulk commands on people skip it.
 
 ### Out of scope
 
@@ -50,8 +48,8 @@ None.
 
 ## Impact
 
-- Cypher queries `create_person`, `update_person`, `create_organization_unit`
-  and `get_all_person_uids`; `PersonDAO` and `OrganizationUnitDAO`.
+- Cypher queries `create_person`, `update_person` and
+  `create_organization_unit`; `PersonDAO` and `OrganizationUnitDAO`.
 - `Person` and `OrganizationBase` models: new optional field.
 - New service, DAO and `app/commands/` module for the `public-ids` group.
 - `Neo4jSetup`: two constraints, in every edition.

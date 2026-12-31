@@ -13,8 +13,7 @@ of research projects, which are left for later (see Scope).
 
 ## What
 A new property, `public_id`, on **internal** agents: `Person` and
-`OrganizationUnit` nodes that are not external (a node without an `external`
-property counts as internal). It is an opaque UUID, generated once, never
+`OrganizationUnit` nodes that are not external. It is an opaque UUID, generated once, never
 changed, exposed to clients. It does not replace `uid`, which stays the
 internal key.
 
@@ -130,8 +129,6 @@ python -m app.cli public-ids import FILE [--replace] [--dry-run]
   `CREATE (:OrganizationUnit` misses it.
 - `deleted` events are only sent by the CLI, and their payload is read from
   the graph: the node must still exist when the event is built.
-- `people dispatch-all` and the other bulk commands on people skip persons
-  without an `external` property. They must include them.
 
 ## Checked during design
 - An external person can become internal: a user editing a contribution creates

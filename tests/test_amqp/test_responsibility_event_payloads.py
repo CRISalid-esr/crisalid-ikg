@@ -80,8 +80,8 @@ async def test_person_without_responsibility(published, director_uid):
     fields = published()["event.people.person.created.batch"]["fields"]
     assert fields["responsibilities"] == []
     assert set(fields) == {
-        "display_name", "first_name", "last_name", "external", "uid", "identifiers",
-        "memberships", "employments", "responsibilities"}
+        "display_name", "first_name", "last_name", "external", "uid", "public_id",
+        "identifiers", "memberships", "employments", "responsibilities"}
 
 
 async def test_structure_only_has_its_own_responsibilities(

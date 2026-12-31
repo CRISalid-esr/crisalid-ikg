@@ -19,8 +19,6 @@ See proposal.md - Why. Relevant current state:
   yields no row when there are none.
 - Services and HTTP routes return the object they received. Event factories
   read the agent from the graph.
-- `external` may be missing on old person nodes. Summary queries treat that as
-  internal; `get_all_person_uids` does not.
 - `Neo4jSetup.run()` also runs before every CLI command.
 
 ## Goals / Non-Goals

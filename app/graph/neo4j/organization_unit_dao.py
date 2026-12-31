@@ -211,7 +211,7 @@ class OrganizationUnitDAO(Neo4jDAO):
         labels = cls._get_labels(org_unit)
         properties = cls._get_node_properties(org_unit)
 
-        await tx.run(
+        result = await tx.run(
             load_query("create_organization_unit"),
             labels=labels,
             properties=properties,
@@ -224,6 +224,7 @@ class OrganizationUnitDAO(Neo4jDAO):
             ],
             identifiers=[i.dict() for i in org_unit.identifiers],
         )
+        org_unit.public_id = (await result.single(strict=True))["public_id"]
 
         await cls._create_org_relationships(tx, org_unit)
         return org_unit
@@ -237,6 +238,12 @@ class OrganizationUnitDAO(Neo4jDAO):
             raise NotFoundError(
                 f"Organization unit with uid {org_unit.uid} does not exist"
             )
+
+        result = await tx.run(
+            load_query("assign_organization_unit_public_id"),
+            uid=org_unit.uid,
+        )
+        org_unit.public_id = (await result.single(strict=True))["public_id"]
 
         # Delete all label/description relationships (not the nodes)
         await tx.run(
@@ -437,6 +444,7 @@ class OrganizationUnitDAO(Neo4jDAO):
 
         data = {
             "uid": org_data["uid"],
+            "public_id": org_data.get("public_id"),
             "generic_type": generic_type,
             "national_type": org_data.get("national_type"),
             "external": org_data.get("external", False),

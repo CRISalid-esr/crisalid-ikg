@@ -35,6 +35,7 @@ class AMQPPersonEventMessageFactory(AbstractAMQPMessageFactory):
             "last_name": person.get_last_name(),
             "external": person.external,
             "uid": person.uid,
+            "public_id": None if person.external else person.public_id,
             "identifiers": [
                 {
                     "type": identifier.type.value,
