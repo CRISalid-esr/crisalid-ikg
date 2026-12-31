@@ -31,10 +31,12 @@ class PersonDAO(Neo4jDAO):
     class UpdateStatus(NamedTuple):
         """
         Update status details
+
+        person_changed: whether the stored person differs before and after the update
+        identifiers_changed: whether the stored identifiers differ from the received ones
         """
+        person_changed: bool
         identifiers_changed: bool
-        names_changed: bool
-        memberships_changed: bool
 
     @handle_database_errors
     async def get(self, person_uid: str) -> Person | None:
@@ -312,6 +314,8 @@ class PersonDAO(Neo4jDAO):
             person)
         if not person.uid:
             raise ValueError(f"Unable to compute primary key for person {person}")
+        # Without this lock, overlapping updates could compare with an outdated person
+        await tx.run(load_query("lock_person"), person_uid=person.uid)
         existing_person = await cls._get_person_by_uid(tx, person.uid)
 
         if existing_person is None:
@@ -347,41 +351,41 @@ class PersonDAO(Neo4jDAO):
             person_uid=person.uid,
             identifiers=[identifier.dict() for identifier in person.identifiers]
         )
-        identifiers_changed = AgentIdentifierService.identifiers_are_identical(
+        identifiers_changed = not AgentIdentifierService.identifiers_are_identical(
             existing_identifiers,
             person.identifiers
         )
         # update person memberships
-        existing_memberships = existing_person.memberships
-        incoming_memberships = person.memberships
-        memberships_changed = not cls._memberships_are_identical(
-            existing_memberships,
-            incoming_memberships
-        )
-        if memberships_changed:
+        if not cls._memberships_are_identical(existing_person.memberships, person.memberships):
             await tx.run(
                 load_query("delete_person_memberships"),
                 person_uid=person.uid
             )
             await cls._create_memberships(person, tx)
         # update employments
-        existing_employments = existing_person.employments
-        incoming_employments = person.employments
-        employments_changed = not cls._employments_are_identical(
-            existing_employments,
-            incoming_employments
-        )
-        if employments_changed:
+        if not cls._employments_are_identical(existing_person.employments, person.employments):
             await tx.run(
                 load_query("delete_person_employments"),
                 person_uid=person.uid
             )
             await cls._create_employments(person, tx)
+        updated_person = await cls._get_person_by_uid(tx, person.uid)
         return PersonDAO.UpdateStatus(
-            identifiers_changed=identifiers_changed,
-            names_changed=None,
-            memberships_changed=memberships_changed
+            person_changed=cls._normalise(existing_person.model_dump()) != cls._normalise(
+                updated_person.model_dump()),
+            identifiers_changed=identifiers_changed
         )
+
+    @classmethod
+    def _normalise(cls, value):
+        """
+        Sort the lists of a dumped model, at every level, so that their order is not compared
+        """
+        if isinstance(value, dict):
+            return {key: cls._normalise(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return sorted((cls._normalise(item) for item in value), key=repr)
+        return value
 
     @classmethod
     async def _create_employments(cls, incoming_person: Person, tx):
@@ -445,29 +449,31 @@ class PersonDAO(Neo4jDAO):
     def _memberships_are_identical(existing_memberships: list[Membership],
                                    incoming_memberships: list[Membership]) -> bool:
         """
-        Compare two lists of memberships to check identity
+        Compare what is stored of two lists of memberships: the structures
         :param existing_memberships:
         :param incoming_memberships:
         :return:
         """
-        return sorted(existing_memberships, key=lambda x: str(x.entity_uid)) == sorted(
-            incoming_memberships, key=lambda x: str(x.entity_uid))
+        return (sorted(membership.entity_uid for membership in existing_memberships) ==
+                sorted(membership.entity_uid for membership in incoming_memberships))
 
     @staticmethod
     def _employments_are_identical(existing_employments: list[Employment],
                                    incoming_employments: list[Employment]) -> bool:
         """
-        Compare two lists of employments to check identity
+        Compare what is stored of two lists of employments: the institutions and position codes
         :param existing_employments:
         :param incoming_employments:
         :return:
         """
-        return (sorted(
-            existing_employments,
-            key=lambda x: (x.entity_uid, x.position.code if x.position else None)) ==
-                sorted(
-                    incoming_employments,
-                    key=lambda x: (x.entity_uid, x.position.code if x.position else None)))
+
+        def _stored_values(employments: list[Employment]) -> list[tuple[str, str]]:
+            return sorted(
+                (employment.entity_uid,
+                 (employment.position.code if employment.position else None) or "")
+                for employment in employments)
+
+        return _stored_values(existing_employments) == _stored_values(incoming_employments)
 
     @handle_database_errors
     async def find_by_identifiers(self, identifiers: list[dict]) -> str | None:

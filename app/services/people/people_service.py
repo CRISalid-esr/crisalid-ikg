@@ -13,7 +13,7 @@ from app.models.identifier_types import PersonIdentifierType
 from app.models.people import Person
 from app.services.organizations.institution_service import InstitutionService
 from app.amqp.message_mode import MessageMode
-from app.signals import person_created, person_identifiers_updated, person_unchanged, \
+from app.signals import person_created, person_unchanged, \
     person_deleted, person_identifier_removed, person_updated, publications_to_be_updated
 
 
@@ -96,10 +96,12 @@ class PeopleService:
         person.employments = await self._update_employers_institutions(person.employments)
         factory = self._get_dao_factory()
         dao: PersonDAO = cast(PersonDAO, factory.get_dao(Person))
-        person_uid, status, update_status = await dao.update(person)
-        if status is PersonDAO.Status.UPDATED and update_status.identifiers_changed:
+        person_uid, _, update_status = await dao.update(person)
+        # Harvesting and the action of the event are independent decisions
+        if update_status.identifiers_changed:
             await self.signal_publications_to_be_updated(person_uid,
                                                          force_recompute=force_recompute)
+        if update_status.person_changed:
             await self.signal_person_updated(person_uid)
         else:
             await self.signal_person_unchanged(person_uid)
@@ -107,7 +109,7 @@ class PeopleService:
 
     async def create_or_update_person(self, person: Person) -> None:
         """
-        Create a person if not exists, update otherwise
+        Create a person if not exists, update otherwise. Never requests a harvest.
         :param person: Pydantic Person object
         :return:
         """
@@ -117,8 +119,8 @@ class PeopleService:
         person_uid, status, update_status = await dao.create_or_update(person)
         if status is PersonDAO.Status.CREATED:
             await person_created.send_async(payload=person_uid)
-        elif status is PersonDAO.Status.UPDATED and update_status.identifiers_changed:
-            await person_identifiers_updated.send_async(payload=person_uid)
+        elif update_status.person_changed:
+            await self.signal_person_updated(person_uid)
         else:
             await self.signal_person_unchanged(person_uid)
 

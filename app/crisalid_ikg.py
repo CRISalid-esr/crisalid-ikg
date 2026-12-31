@@ -25,7 +25,7 @@ from app.services.journals.journal_service import JournalService
 from app.services.source_records.equivalence_service import EquivalenceService
 from app.services.source_records.source_record_service import SourceRecordService
 from app.settings.app_env_types import AppEnvTypes
-from app.signals import person_created, person_identifiers_updated, source_record_created, \
+from app.signals import person_created, source_record_created, \
     person_unchanged, document_updated, source_record_updated, structure_created, \
     structure_updated, document_sources_changed, document_created, \
     document_unchanged, document_deleted, structure_unchanged, structure_deleted, \
@@ -216,7 +216,6 @@ class CrisalidIKG(FastAPI):  # pylint: disable=too-many-instance-attributes
         person_updated.connect(self.amqp_interface.dispatch_person_updated)
         person_unchanged.connect(self.amqp_interface.dispatch_person_unchanged)
         person_deleted.connect(self.amqp_interface.dispatch_person_deleted)
-        person_identifiers_updated.connect(self.amqp_interface.dispatch_person_updated)
         self.source_record_service = SourceRecordService()
         person_identifier_removed.connect(
             self.source_record_service.cleanup_harvested_data_for_identifier)
