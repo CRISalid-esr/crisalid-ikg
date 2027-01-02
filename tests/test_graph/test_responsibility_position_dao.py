@@ -72,11 +72,11 @@ async def test_initial_loading_of_defaults():
 
 async def test_initial_loading_with_institution_file(positions_file):
     """Local positions and overridden labels are loaded on top of the defaults"""
-    positions_file(_entries(P10__VP_RECHERCHE="fr=VP Recherche", D30="fr=Directeur·rice"))
+    positions_file(_entries(P10__VP_RECHERCHE="fr=VP Recherche", D30="fr=Directeur/Directrice"))
     await run_setup()
     positions = await _positions()
     assert set(positions) == GENERIC_CODES | {"P10/VP_RECHERCHE"}
-    assert positions["D30"] == {"fr": "Directeur·rice"}
+    assert positions["D30"] == {"fr": "Directeur/Directrice"}
     assert set(positions["J60"]) == {"fr", "en"}
     nodes = await run_query(
         "MATCH (p:ResponsibilityPosition {local_code: 'VP_RECHERCHE'}) "

@@ -66,7 +66,7 @@ async def test_person_with_former_and_current_responsibilities(
                 "generic_code": "P10",
                 "local_code": "VP_RECHERCHE",
                 "category": "organizational",
-                "labels": [{"value": "Vice-président·e Recherche", "language": "fr"}],
+                "labels": [{"value": "Vice-président/Vice-présidente Recherche", "language": "fr"}],
             },
             "labels": [],
             "organization_uid": university_uid,

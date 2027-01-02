@@ -4,47 +4,47 @@
 positions:
   - generic_code: P00
     labels:
-      fr: "Président·e"
+      fr: "Président/Présidente"
       en: "President"
   - generic_code: P10
     labels:
-      fr: "Vice-président·e"
+      fr: "Vice-président/Vice-présidente"
       en: "Vice-President"
   - generic_code: P50
     labels:
-      fr: "Secrétaire général·e"
+      fr: "Secrétaire général/Secrétaire générale"
       en: "Secretary General"
   - generic_code: P51
     labels:
-      fr: "Secrétaire général·e adjoint·e"
+      fr: "Secrétaire général adjoint/Secrétaire générale adjointe"
       en: "Deputy Secretary General"
   - generic_code: P70
     labels:
-      fr: "Administrateur·rice"
+      fr: "Administrateur/Administratrice"
       en: "Administrator"
   - generic_code: P71
     labels:
-      fr: "Administrateur·rice provisoire"
+      fr: "Administrateur/Administratrice provisoire"
       en: "Interim Administrator"
   - generic_code: D30
     labels:
-      fr: "Directeur·rice"
+      fr: "Directeur/Directrice"
       en: "Director"
   - generic_code: D35
     labels:
-      fr: "Doyen·ne"
+      fr: "Doyen/Doyenne"
       en: "Dean"
   - generic_code: J60
     labels:
-      fr: "Directeur·rice adjoint·e"
+      fr: "Directeur adjoint/Directrice adjointe"
       en: "Deputy Director"
   - generic_code: F10
     labels:
-      fr: "Chef·fe de service"
+      fr: "Chef/Cheffe de service"
       en: "Head of Service"
   - generic_code: J61
     labels:
-      fr: "Chef·fe de service adjoint·e"
+      fr: "Chef de service adjoint/Cheffe de service adjointe"
       en: "Deputy Head of Service"
   - generic_code: R00
     labels:
@@ -52,17 +52,17 @@ positions:
       en: "Head"
   - generic_code: R40
     labels:
-      fr: "Responsable administratif·ve"
+      fr: "Responsable administratif/Responsable administrative"
       en: "Administrative Manager"
   - generic_code: H40
     labels:
-      fr: "Chargé·e de mission"
+      fr: "Chargé/Chargée de mission"
       en: "Mission Officer"
   - generic_code: TECH_ADMIN
     labels:
-      fr: "Administrateur·rice technique"
+      fr: "Administrateur/Administratrice technique"
       en: "Technical Administrator"
   - generic_code: FUNC_ADMIN
     labels:
-      fr: "Administrateur·rice fonctionnel·le"
+      fr: "Administrateur fonctionnel/Administratrice fonctionnelle"
       en: "Functional Administrator"

@@ -72,7 +72,7 @@ async def test_get_hydrates_everything(director_uid, unit_uid):
     assert found.organization.long_labels[0].value == "Centre d'histoire maritime"
     assert found.organization.short_labels[0].value == "CHM"
     assert found.position.code == "D30/DIR_LABO"
-    assert found.position.labels[0].value == "Directeur·rice de laboratoire"
+    assert found.position.labels[0].value == "Directeur/Directrice de laboratoire"
     assert (found.start_date, found.end_date) == (None, date(2026, 8, 31))
     assert found.labels == [label]
     assert found.created_at == found.updated_at

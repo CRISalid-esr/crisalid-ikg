@@ -109,10 +109,10 @@ async def fixture_responsibility_positions(reset_graph):  # pylint: disable=unus
     await get_dao(ResponsibilityPosition).refresh([
         ResponsibilityPosition(
             generic_code="P10", local_code="VP_RECHERCHE",
-            labels=[Literal(value="Vice-président·e Recherche", language="fr")]),
+            labels=[Literal(value="Vice-président/Vice-présidente Recherche", language="fr")]),
         ResponsibilityPosition(
             generic_code="D30", local_code="DIR_LABO",
-            labels=[Literal(value="Directeur·rice de laboratoire", language="fr")]),
+            labels=[Literal(value="Directeur/Directrice de laboratoire", language="fr")]),
     ])
 
 

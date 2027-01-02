@@ -15,7 +15,7 @@ positions:
   - generic_code: P10
     local_code: VP_RECHERCHE
     labels:
-      fr: "Vice-président·e Recherche"
+      fr: "Vice-président/Vice-présidente Recherche"
 """
 
 
