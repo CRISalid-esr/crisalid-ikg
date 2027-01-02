@@ -25,22 +25,24 @@ class GenericPositionCode(str, Enum):
     Closed list of generic codes: subset of the BCN / SupAnn nomenclature, completed by
     two access-control codes specific to CRISalid (TECH_ADMIN, FUNC_ADMIN)
     """
-    P00 = "P00"  # Président·e / President
-    P10 = "P10"  # Vice-président·e / Vice-President
-    P50 = "P50"  # Secrétaire général·e / Secretary General
-    P51 = "P51"  # Secrétaire général·e adjoint·e / Deputy Secretary General
-    P70 = "P70"  # Administrateur·rice / Administrator
-    P71 = "P71"  # Administrateur·rice provisoire / Interim Administrator
-    D30 = "D30"  # Directeur·rice / Director
-    D35 = "D35"  # Doyen·ne / Dean
-    J60 = "J60"  # Directeur·rice adjoint·e / Deputy Director
-    F10 = "F10"  # Chef·fe de service / Head of Service
-    J61 = "J61"  # Chef·fe de service adjoint·e / Deputy Head of Service
+    P00 = "P00"  # Président/Présidente / President
+    P10 = "P10"  # Vice-président/Vice-présidente / Vice-President
+    P50 = "P50"  # Secrétaire général/Secrétaire générale / Secretary General
+    # Secrétaire général adjoint/Secrétaire générale adjointe / Deputy Secretary General
+    P51 = "P51"
+    P70 = "P70"  # Administrateur/Administratrice / Administrator
+    P71 = "P71"  # Administrateur/Administratrice provisoire / Interim Administrator
+    D30 = "D30"  # Directeur/Directrice / Director
+    D35 = "D35"  # Doyen/Doyenne / Dean
+    J60 = "J60"  # Directeur adjoint/Directrice adjointe / Deputy Director
+    F10 = "F10"  # Chef/Cheffe de service / Head of Service
+    J61 = "J61"  # Chef de service adjoint/Cheffe de service adjointe / Deputy Head of Service
     R00 = "R00"  # Responsable / Head
-    R40 = "R40"  # Responsable administratif·ve / Administrative Manager
-    H40 = "H40"  # Chargé·e de mission / Mission Officer
-    TECH_ADMIN = "TECH_ADMIN"  # Administrateur·rice technique / Technical Administrator
-    FUNC_ADMIN = "FUNC_ADMIN"  # Administrateur·rice fonctionnel·le / Functional Administrator
+    R40 = "R40"  # Responsable administratif/Responsable administrative / Administrative Manager
+    H40 = "H40"  # Chargé/Chargée de mission / Mission Officer
+    TECH_ADMIN = "TECH_ADMIN"  # Administrateur/Administratrice technique / Technical Administrator
+    # Administrateur fonctionnel/Administratrice fonctionnelle / Functional Administrator
+    FUNC_ADMIN = "FUNC_ADMIN"
 
 
 class GenericPosition(NamedTuple):

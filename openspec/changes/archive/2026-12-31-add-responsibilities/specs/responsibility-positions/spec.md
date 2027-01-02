@@ -84,7 +84,7 @@ IKG SHALL read the institution's file at the path given by the
 that has default labels SHALL replace all of them.
 
 #### Scenario: Label overridden
-- **GIVEN** a graph without positions, and an institution file giving `D30` the single French label "Directeur·rice"
+- **GIVEN** a graph without positions, and an institution file giving `D30` the single French label "Directeur/Directrice"
 - **WHEN** IKG starts
 - **THEN** `D30` has this label only, and the other generic codes keep their default labels
 

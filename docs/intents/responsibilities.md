@@ -132,8 +132,8 @@ vice-president `P10`.
 ### Local codes: institution-specific variants
 An institution may define, in its configuration file, local positions that
 refine a generic one: a `local_code` under a `generic_code`, e.g. `P10` +
-`VP_RECHERCHE` "Vice-président·e Recherche", `P10` + `VP_NUMERIQUE`
-"Vice-président·e Numérique", `D30` + `DIR_LABO` "Directeur·rice de
+`VP_RECHERCHE` "Vice-président/Vice-présidente Recherche", `P10` + `VP_NUMERIQUE`
+"Vice-président/Vice-présidente Numérique", `D30` + `DIR_LABO` "Directeur/Directrice de
 laboratoire".
 
 - A local position inherits everything from its generic code: category,
@@ -171,7 +171,7 @@ positions:
   - generic_code: P10
     local_code: VP_RECHERCHE
     labels:
-      fr: "Vice-président·e Recherche"
+      fr: "Vice-président/Vice-présidente Recherche"
       en: "Vice-President for Research"
 ```
 

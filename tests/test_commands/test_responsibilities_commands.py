@@ -193,7 +193,7 @@ async def test_positions_list(run_cli):
     assert positions["P10/VP_RECHERCHE"] == {
         "code": "P10/VP_RECHERCHE", "category": "organizational", "generic_code": "P10",
         "local_code": "VP_RECHERCHE",
-        "labels": [{"value": "Vice-président·e Recherche", "language": "fr"}]}
+        "labels": [{"value": "Vice-président/Vice-présidente Recherche", "language": "fr"}]}
     table = await run_cli("responsibilities", "positions", "list")
     assert "FUNC_ADMIN" in table.stdout
 
